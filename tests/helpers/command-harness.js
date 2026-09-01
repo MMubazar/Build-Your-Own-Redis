@@ -30,18 +30,23 @@ export function createCommandHarness({ overrides = {}, startMs = 1_000_000 } = {
    * has to reach the transaction manager, which lives on the executor. `server.js`
    * closes the same loop the same way.
    *
-   * @type {{ transactions: import('@myredis/redis-server').TransactionManager | null }}
+   * @type {{
+   *   transactions: import('@myredis/redis-server').TransactionManager | null,
+   *   blocking: import('@myredis/redis-server').BlockingRegistry | null,
+   * }}
    */
-  const wiring = { transactions: null };
+  const wiring = { transactions: null, blocking: null };
   const keyspace = new Keyspace({
     count: config.server.databases,
     clock,
     onKeyChange: (event, key, db, detail) => {
-      // The same wiring `server.js` does, and it has to be here too or `WATCH` sees
-      // nothing: the keyspace is what knows a key changed, and the transaction manager
-      // is what cares. A harness that skipped this passed every non-transaction test
-      // while silently making every watch unbreakable.
+      // The same wiring `server.js` does, and it has to be here too or the features
+      // that listen for key changes see nothing. This has now caught two phases out:
+      // a harness missing the first line made every `WATCH` unbreakable, and one
+      // missing the second left every `BLPOP` parked forever — in both cases while the
+      // rest of the suite passed. **Anything server.js hooks up here belongs here.**
       wiring.transactions?.onKeyChange(event, key, db);
+      wiring.blocking?.onKeyChange(event, key, db);
       keyEvents.push([event, key, db, detail]);
     },
   });
@@ -56,6 +61,7 @@ export function createCommandHarness({ overrides = {}, startMs = 1_000_000 } = {
     encoder: resp2Encoder,
   });
   wiring.transactions = executor.transactions;
+  wiring.blocking = executor.blocking;
 
   /**
    * A stand-in for ClientConnection carrying only what commands actually read.
@@ -71,7 +77,10 @@ export function createCommandHarness({ overrides = {}, startMs = 1_000_000 } = {
     return {
       id: nextClientId++,
       db: 0,
-      authenticated: true,
+      // The same rule `ConnectionManager` applies: a connection starts authenticated
+      // only when the server has no password. Hardcoding `true` would have made every
+      // auth test pass without the gate doing anything.
+      authenticated: !config.auth.enabled,
       closeAfterReply: false,
       closing: false,
       /** @type {{ queue: object[], dirty: boolean } | null} */
@@ -87,8 +96,16 @@ export function createCommandHarness({ overrides = {}, startMs = 1_000_000 } = {
       get inSubscriberMode() {
         return this.subscriptions.size > 0 || this.patternSubscriptions.size > 0;
       },
-      /** Push frames the server sent unasked, in order. Pub/sub tests read this. */
-      /** @type {string[]} */
+      /** @type {object | null} Set while parked on a blocking command. */
+      blocked: null,
+      /** True while `EXEC` is running, so a blocking command answers instead of parking. */
+      denyBlocking: false,
+      /**
+       * Frames the server sent unasked, in order: pub/sub messages, and the late reply
+       * to a blocking command. Pub/sub and blocking tests read this.
+       *
+       * @type {string[]}
+       */
       pushed: [],
       write(bytes) {
         this.pushed.push(bytes.toString('latin1'));
@@ -111,7 +128,11 @@ export function createCommandHarness({ overrides = {}, startMs = 1_000_000 } = {
    */
   function runAs(target, ...args) {
     const buffers = args.map((arg) => (Buffer.isBuffer(arg) ? arg : Buffer.from(arg, 'latin1')));
-    return executor.execute(target, new RespCommand(buffers)).toString('latin1');
+    const reply = executor.execute(target, new RespCommand(buffers));
+    // `null` means the command parked the connection — `BLPOP` with nothing to pop.
+    // Tests assert on that by checking for `null` and then reading `client.pushed`,
+    // where the late reply lands.
+    return reply === null ? null : reply.toString('latin1');
   }
 
   function run(...args) {
@@ -163,6 +184,8 @@ export function createCommandHarness({ overrides = {}, startMs = 1_000_000 } = {
     transactions: executor.transactions,
     /** Channels, patterns and subscribers. */
     pubsub: executor.pubsub,
+    /** Connections parked on `BLPOP`/`BRPOP`. */
+    blocking: executor.blocking,
     /** The database the fake client currently has selected. */
     get db() {
       return keyspace.get(client.db);

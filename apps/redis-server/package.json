@@ -18,6 +18,7 @@
     "@myredis/commands": "workspace:*",
     "@myredis/config": "workspace:*",
     "@myredis/core": "workspace:*",
+    "@myredis/persistence": "workspace:*",
     "@myredis/protocol": "workspace:*",
     "@myredis/shared": "workspace:*"
   },

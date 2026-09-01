@@ -23,6 +23,9 @@ importers:
       '@myredis/data-structures':
         specifier: workspace:*
         version: link:packages/data-structures
+      '@myredis/persistence':
+        specifier: workspace:*
+        version: link:packages/persistence
       '@myredis/protocol':
         specifier: workspace:*
         version: link:packages/protocol
@@ -56,6 +59,9 @@ importers:
       '@myredis/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@myredis/persistence':
+        specifier: workspace:*
+        version: link:../../packages/persistence
       '@myredis/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -95,6 +101,15 @@ importers:
 
   packages/data-structures:
     dependencies:
+      '@myredis/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/persistence:
+    dependencies:
+      '@myredis/core':
+        specifier: workspace:*
+        version: link:../core
       '@myredis/shared':
         specifier: workspace:*
         version: link:../shared

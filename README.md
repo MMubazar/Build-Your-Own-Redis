@@ -52,7 +52,7 @@ feature that is not implemented and tested. ✅
 | TTL: lazy + active expiration                           | ✅ done        |
 | `SCAN`, `SSCAN`, `HSCAN`, `ZSCAN`, glob `MATCH`         | ✅ done        |
 | Transactions: `MULTI`/`EXEC`/`DISCARD`/`WATCH`          | ✅ done        |
-| 80 commands: see [`docs/commands.md`](docs/commands.md) | ✅ done        |
+| 92 commands: see [`docs/commands.md`](docs/commands.md) | ✅ done        |
 | Pub/sub, blocking commands, `AUTH`                      | 🚧 Phase 9–11  |
 | RDB, AOF, recovery, memory, eviction, metrics           | 📅 Phase 12–17 |
 | Management API, WebSocket events                        | 📅 Phase 18–19 |
@@ -167,26 +167,30 @@ node scripts/tcp-probe.mjs --port 6379 'PING' 'ECHO hi'
 
 ## 📜 Scripts
 
-| Command                             | What it does                                         |
-| ----------------------------------- | ---------------------------------------------------- |
-| `pnpm redis`                        | 🚀 start the Redis TCP server                        |
-| `pnpm dev`                          | 👀 start it with `--watch`                           |
-| `pnpm test`                         | 🧪 full Vitest suite (unit + integration)            |
-| `pnpm test:watch`                   | 🔁 watch mode                                        |
-| `pnpm test:coverage`                | 📈 coverage report                                   |
-| `pnpm lint` / `pnpm lint:fix`       | 🧹 ESLint                                            |
-| `pnpm format` / `pnpm format:check` | 💅 Prettier                                          |
-| `pnpm reference:start`              | 🐳 start a disposable reference Redis on port 6390   |
-| `pnpm reference:stop`               | 🛑 stop and delete it                                |
-| `pnpm verify:reference`             | 🔬 differential framing check — 97 protocol cases    |
-| `pnpm verify:commands`              | 🔬 differential command check — 530 replies          |
-| `pnpm verify:glob`                  | 🔬 `MATCH` patterns vs real Redis — 4712 decisions   |
-| `pnpm verify:scan`                  | 🔬 complete `SCAN` iterations vs real Redis          |
-| `pnpm verify:transactions`          | 🔬 `MULTI`/`WATCH` vs real Redis, on two connections |
-| `pnpm verify`                       | 🔬 all five differential harnesses                   |
-| `pnpm docs:commands`                | 📝 regenerate `docs/commands.md` from the registry   |
-| `pnpm docs:check`                   | 🚨 fail if the generated command reference drifted   |
-| `pnpm check`                        | ✅ lint + format + docs + tests, i.e. what CI runs   |
+| Command                             | What it does                                           |
+| ----------------------------------- | ------------------------------------------------------ |
+| `pnpm redis`                        | 🚀 start the Redis TCP server                          |
+| `pnpm dev`                          | 👀 start it with `--watch`                             |
+| `pnpm test`                         | 🧪 full Vitest suite (unit + integration)              |
+| `pnpm test:watch`                   | 🔁 watch mode                                          |
+| `pnpm test:coverage`                | 📈 coverage report                                     |
+| `pnpm lint` / `pnpm lint:fix`       | 🧹 ESLint                                              |
+| `pnpm format` / `pnpm format:check` | 💅 Prettier                                            |
+| `pnpm reference:start`              | 🐳 start a disposable reference Redis on port 6390     |
+| `pnpm reference:stop`               | 🛑 stop and delete it                                  |
+| `pnpm verify:reference`             | 🔬 differential framing check — 97 protocol cases      |
+| `pnpm verify:commands`              | 🔬 differential command check — 530 replies            |
+| `pnpm verify:glob`                  | 🔬 `MATCH` patterns vs real Redis — 4712 decisions     |
+| `pnpm verify:scan`                  | 🔬 complete `SCAN` iterations vs real Redis            |
+| `pnpm verify:transactions`          | 🔬 `MULTI`/`WATCH` vs real Redis, on two connections   |
+| `pnpm verify:pubsub`                | 🔬 channels and patterns vs real Redis, drain-compared |
+| `pnpm verify:blocking`              | 🔬 `BLPOP`/`BRPOP` vs real Redis, with waits           |
+| `pnpm verify:auth`                  | 🔬 `AUTH` vs real Redis, with and without a password   |
+| `pnpm verify:rdb`                   | 🔬 real Redis 6.0 reads a MyRedis snapshot back        |
+| `pnpm verify`                       | 🔬 all five differential harnesses                     |
+| `pnpm docs:commands`                | 📝 regenerate `docs/commands.md` from the registry     |
+| `pnpm docs:check`                   | 🚨 fail if the generated command reference drifted     |
+| `pnpm check`                        | ✅ lint + format + docs + tests, i.e. what CI runs     |
 
 ## ⚙️ Configuration
 
@@ -308,7 +312,7 @@ Full detail, including data flow and the reasoning behind each boundary, is in
 pnpm test
 ```
 
-**1031 tests today: 912 unit and 119 integration** (one skips when `redis-cli` is absent).
+**1260 tests today: 1099 unit and 161 integration** (one skips when `redis-cli` is absent).
 The integration suite binds **real sockets on port 0**, so it runs in parallel and never
 collides with a Redis on 6379, and it asserts on **raw wire bytes** rather than through a
 client library — a tolerant parser would hide exactly the framing bugs these tests exist
@@ -421,6 +425,10 @@ until its tests run green. 🟢
 - [`docs/data-structures.md`](docs/data-structures.md) — 🧮 what backs each type, and what it costs
 - [`docs/expiration.md`](docs/expiration.md) — ⏳ lazy and active expiry, and the heap index
 - [`docs/scanning.md`](docs/scanning.md) — 🔁 the `SCAN` cursor design, and why it is not Redis'
+- [`docs/authentication.md`](docs/authentication.md) — `AUTH`, and the gate every command passes
+- [`docs/persistence.md`](docs/persistence.md) — RDB snapshots, and why real Redis can read them
+- [`docs/blocking.md`](docs/blocking.md) — how `BLPOP` waits without blocking anything
+- [`docs/pubsub.md`](docs/pubsub.md) — channels, patterns, and subscriber mode
 - [`docs/transactions.md`](docs/transactions.md) — 🧷 `MULTI`/`EXEC`, and exactly what breaks a `WATCH`
 - [`docs/protocol.md`](docs/protocol.md) — 🔌 RESP notes, error catalogue, reference verification
 - [`docs/roadmap.md`](docs/roadmap.md) — 🗺️ the 32 phases and what each delivers

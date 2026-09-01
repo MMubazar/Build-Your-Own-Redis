@@ -77,8 +77,21 @@ export class ClientConnection {
      * Redis calls this `CLIENT_DIRTY_CAS`.
      */
     this.watchBroken = false;
-    /** @type {object | null} Pending blocking command, e.g. BLPOP (Phase 10). */
+    /**
+     * @type {object | null} The waiter record while this connection is parked on a
+     * blocking command, otherwise `null`. Owned by `BlockingRegistry`.
+     */
     this.blocked = null;
+    /**
+     * Set while the connection is executing a transaction, so a blocking command
+     * answers immediately instead of parking.
+     *
+     * Redis calls this `CLIENT_DENY_BLOCKING`. It is a separate flag from "inside
+     * MULTI" because by the time `EXEC` runs its queued commands the transaction is
+     * already being torn down — and scripting will need the same flag for a case that
+     * has no transaction at all.
+     */
+    this.denyBlocking = false;
 
     this.createdAt = clock.now();
     this.createdAtMonotonic = clock.monotonic();

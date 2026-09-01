@@ -30,7 +30,10 @@
     "verify:scan": "node scripts/verify-scan.mjs",
     "verify:transactions": "node scripts/verify-transactions.mjs",
     "verify:pubsub": "node scripts/verify-pubsub.mjs",
-    "verify": "pnpm run verify:reference && pnpm run verify:commands && pnpm run verify:glob && pnpm run verify:scan && pnpm run verify:transactions && pnpm run verify:pubsub"
+    "verify:blocking": "node scripts/verify-blocking.mjs",
+    "verify:auth": "node scripts/verify-auth.mjs",
+    "verify:rdb": "node scripts/verify-rdb.mjs",
+    "verify": "pnpm run verify:reference && pnpm run verify:commands && pnpm run verify:glob && pnpm run verify:scan && pnpm run verify:transactions && pnpm run verify:pubsub && pnpm run verify:blocking && pnpm run verify:auth && pnpm run verify:rdb"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -38,6 +41,7 @@
     "@myredis/config": "workspace:*",
     "@myredis/core": "workspace:*",
     "@myredis/data-structures": "workspace:*",
+    "@myredis/persistence": "workspace:*",
     "@myredis/protocol": "workspace:*",
     "@myredis/redis-server": "workspace:*",
     "@myredis/shared": "workspace:*",

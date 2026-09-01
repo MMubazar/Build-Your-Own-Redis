@@ -94,7 +94,11 @@ export class RespConnectionHandler {
   #run(command) {
     try {
       const reply = this.#executor.execute(this.#client, command);
-      this.#client.write(reply);
+
+      // `null` means the command parked this connection — `BLPOP` with nothing to
+      // pop. There is no reply to write yet; one arrives later from the blocking
+      // registry, unprompted, the way a pub/sub message does.
+      if (reply !== null) this.#client.write(reply);
       this.#client.markCommandProcessed();
 
       // Write first, then hang up, so `QUIT` is guaranteed to deliver its `+OK`.

@@ -1,6 +1,13 @@
-import { UnknownCommandError, InternalError, SubscriberModeError } from '@myredis/shared/errors';
+import {
+  UnknownCommandError,
+  InternalError,
+  SubscriberModeError,
+  AuthenticationRequiredError,
+} from '@myredis/shared/errors';
 import { SHARED, isReplyValue } from '@myredis/protocol';
+import { BLOCKED } from '@myredis/commands';
 import { TransactionManager } from '../transactions/transaction-manager.js';
+import { BlockingRegistry } from '../blocking/blocking-registry.js';
 import { PubSubRegistry } from '../pubsub/pubsub-registry.js';
 
 /**
@@ -56,6 +63,8 @@ export class CommandExecutor {
   #transactions;
   #pubsub;
   #pubsubFacade;
+  #blocking;
+  #persistence;
 
   /** Aggregate counters. `INFO commandstats` (Phase 17) reads these. */
   #stats = {
@@ -116,6 +125,29 @@ export class CommandExecutor {
       },
       isSubscriber: (client) => client.inSubscriberMode === true,
     });
+    this.#blocking = new BlockingRegistry({
+      keyspace,
+      clock,
+      deliver: (client, bytes) => client.write(bytes),
+    });
+  }
+
+  /** Connections parked on a blocking command. The server wires disconnection to it. */
+  get blocking() {
+    return this.#blocking;
+  }
+
+  /**
+   * The snapshotter. Injected after construction rather than built here, because it
+   * needs the config's resolved data directory and a logger the server owns — and
+   * because nothing in the request path needs it to exist until a command asks.
+   */
+  set persistence(snapshotter) {
+    this.#persistence = snapshotter;
+  }
+
+  get persistence() {
+    return this.#persistence;
   }
 
   /** Channels, patterns and subscribers. The server wires disconnection to it. */
@@ -204,7 +236,17 @@ export class CommandExecutor {
       return this.#transactions.queue(client, command);
     }
 
-    return this.#run(client, definition, command);
+    try {
+      return this.#run(client, definition, command);
+    } finally {
+      // Blocked clients are woken **after** the top-level command, never from inside
+      // the keyspace hook and never between a transaction's queued commands. Redis
+      // defers to `handleClientsBlockedOnKeys()` in the same place and for the same
+      // reason; the difference is visible to an `LRANGE` inside the transaction that
+      // pushed. In `finally` because a command that threw may still have written
+      // something before it failed.
+      this.#blocking.serveReadyKeys();
+    }
   }
 
   /**
@@ -218,6 +260,15 @@ export class CommandExecutor {
     const startedAt = this.#clock.monotonicNs();
     try {
       const reply = definition.execute(this.#contextFor(client), command);
+
+      // The connection was parked rather than answered. `null` travels out to the
+      // handler, which knows to write nothing; the reply will be delivered later, on
+      // its own, exactly like a pub/sub message.
+      if (reply === BLOCKED) {
+        this.#record(definition.name, startedAt, false);
+        return null;
+      }
+
       const encoded = this.#encodeReply(definition, reply);
 
       this.#record(definition.name, startedAt, false);
@@ -231,11 +282,30 @@ export class CommandExecutor {
   /**
    * Policy checks that apply to every command, driven by its flags.
    *
-   * The three that are not yet active are left as explicit, dated markers rather
-   * than as silence — a reader should be able to see that the hook exists and which
-   * phase fills it.
+   * The order is the reference's, and every step of it is observable:
+   *
+   *   authentication → subscriber mode → loading (Phase 14) → memory (Phase 15)
+   *
+   * All of them sit *after* lookup and arity, which is why an unauthenticated
+   * `NOSUCHCMD` answers `unknown command` and an unauthenticated `GET` with no
+   * argument answers an arity error — neither reaches the auth check. Verified.
    */
   #assertAllowed(client, definition) {
+    // Phase 11. The hook was written in Phase 1 and deliberately left inactive, with
+    // the note that turning it on before `AUTH` existed would make a password-protected
+    // server unusable rather than protected. `AUTH` exists now.
+    //
+    // `no-auth` is what lets `AUTH` itself through. `QUIT` needs no flag because it is
+    // intercepted before the command table is consulted — and it does work
+    // unauthenticated on the reference, which is the behaviour that check preserves.
+    if (
+      this.#config.auth.enabled &&
+      client.authenticated !== true &&
+      !definition.hasFlag('no-auth')
+    ) {
+      throw new AuthenticationRequiredError();
+    }
+
     // Subscriber mode. Redis places this check here — after arity, before the `MULTI`
     // queueing decision — so a refused command inside a transaction is reported at
     // queue time and poisons `EXEC`, exactly like a bad argument count.
@@ -246,12 +316,6 @@ export class CommandExecutor {
       throw new SubscriberModeError(definition.name);
     }
 
-    // Phase 11 — authentication:
-    //   if (this.#config.auth.enabled && !client.authenticated
-    //       && !definition.allowedWithoutAuth) throw new AuthenticationRequiredError();
-    // Deliberately inactive until `AUTH` exists: enabling it now would make a
-    // password-protected server unusable rather than protected.
-    //
     // Phase 14 — loading state:
     //   if (this.#loading && !definition.allowedWhileLoading) throw new LoadingError();
     //
@@ -280,6 +344,8 @@ export class CommandExecutor {
       registry: this.#registry,
       transactions: this.#transactions,
       pubsub: this.#pubsubFacade,
+      blocking: this.#blocking,
+      persistence: this.#persistence,
       server: this.#serverFacts,
     };
   }

@@ -7,6 +7,7 @@ import { CommandExecutor } from './command/command-executor.js';
 import { ExpirationScheduler } from './expiration/expiration-scheduler.js';
 import { ServerLifecycle, ServerState } from './lifecycle/lifecycle.js';
 import { ShutdownOrder } from './lifecycle/shutdown-manager.js';
+import { RdbSnapshotter } from './persistence/rdb-snapshotter.js';
 import { TcpListener } from './net/tcp-listener.js';
 import { ClientRegistry } from './net/client-registry.js';
 import { ConnectionManager } from './net/connection-manager.js';
@@ -32,6 +33,7 @@ export class MyRedisServer extends EventEmitter {
   #keyspace;
   #commands;
   #executor;
+  #snapshotter;
   #expiration;
   #expirationScheduler;
   #registry;
@@ -67,6 +69,11 @@ export class MyRedisServer extends EventEmitter {
       clock,
       onKeyChange: (event, key, dbIndex, detail) => {
         this.#executor.transactions.onKeyChange(event, key, dbIndex);
+        // Records the key as ready; the waiters are served after the whole top-level
+        // command, from the executor.
+        this.#executor.blocking.onKeyChange(event, key, dbIndex);
+        // Counts it, so `LASTSAVE` and `INFO` can say how much is unsaved.
+        this.#snapshotter.onKeyChange();
         this.emit(event, { key, db: dbIndex, ...detail });
       },
     });
@@ -97,6 +104,14 @@ export class MyRedisServer extends EventEmitter {
       encoder: resp2Encoder,
       serverFacts: { info: () => this.info(), lifecycle: this.#lifecycle },
     });
+    this.#snapshotter = new RdbSnapshotter({
+      keyspace: this.#keyspace,
+      config,
+      logger: this.#logger,
+      clock,
+    });
+    this.#executor.persistence = this.#snapshotter;
+
     this.#listener = new TcpListener({
       host: config.server.host,
       port: config.server.port,
@@ -119,6 +134,7 @@ export class MyRedisServer extends EventEmitter {
     this.#connections.on('client.released', (client) => {
       this.#executor.transactions.onDisconnect(client);
       this.#executor.pubsub.releaseClient(client);
+      this.#executor.blocking.releaseClient(client);
     });
 
     this.#connections.on('client.connected', (info) => this.emit('client.connected', info));
@@ -161,6 +177,11 @@ export class MyRedisServer extends EventEmitter {
 
   get executor() {
     return this.#executor;
+  }
+
+  /** Snapshots. Tests and the management API (Phase 18) read this. */
+  get snapshotter() {
+    return this.#snapshotter;
   }
 
   /** The active expiry cycle. Exposed for tests and for `INFO stats`. */
@@ -281,10 +302,15 @@ export class MyRedisServer extends EventEmitter {
     manager.register(
       'stop-accepting-connections',
       () => {
-        // The background cycle stops first: leaving a timer running while sockets
-        // close would keep mutating the keyspace during shutdown, and an unref'd
-        // interval that is never cleared is still a leak across a test run.
+        // Timers stop first: leaving one running while sockets close would keep
+        // mutating the keyspace during shutdown, and an unref'd timer that is never
+        // cleared is still a leak across a test run.
+        //
+        // Blocked clients are dropped here rather than answered. There is nothing
+        // honest to send them — the reply they are owed depends on a push that will
+        // now never come — and the socket is about to be closed regardless.
         this.#expirationScheduler.stop();
+        this.#executor.blocking.clear();
         this.#connections.stopAccepting();
         this.#listener.stopAccepting();
       },
@@ -360,6 +386,8 @@ export class MyRedisServer extends EventEmitter {
       // grows is the signature of a watch leak, so it is worth being visible.
       transactions: this.#executor.transactions.stats,
       pubsub: this.#executor.pubsub.stats,
+      blocking: this.#executor.blocking.stats,
+      persistence: this.#snapshotter.stats,
       expiration: {
         active: this.#config.expiration.active,
         running: this.#expirationScheduler.isStarted,
