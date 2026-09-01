@@ -1,0 +1,27 @@
+{
+  "name": "@myredis/redis-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MyRedis TCP server: connection lifecycle, protocol dispatch and process lifecycle.",
+  "bin": {
+    "myredis-server": "./bin/myredis-server.js"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "start": "node ./bin/myredis-server.js",
+    "dev": "node --watch ./bin/myredis-server.js"
+  },
+  "dependencies": {
+    "@myredis/commands": "workspace:*",
+    "@myredis/config": "workspace:*",
+    "@myredis/core": "workspace:*",
+    "@myredis/protocol": "workspace:*",
+    "@myredis/shared": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

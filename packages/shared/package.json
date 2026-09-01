@@ -1,0 +1,16 @@
+{
+  "name": "@myredis/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cross-cutting platform primitives for MyRedis: typed errors, structured logging, utilities.",
+  "exports": {
+    ".": "./src/index.js",
+    "./errors": "./src/errors/index.js",
+    "./logger": "./src/logger/index.js",
+    "./util": "./src/util/index.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

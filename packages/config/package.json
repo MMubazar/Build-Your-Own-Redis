@@ -1,0 +1,16 @@
+{
+  "name": "@myredis/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Schema-driven, fail-fast configuration for MyRedis.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@myredis/shared": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

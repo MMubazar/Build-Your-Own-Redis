@@ -1,0 +1,9 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Vitest bundles esbuild, whose postinstall unpacks the platform binary.
+# Nothing else is allowed to execute code at install time: in a database project
+# the dependency install step is part of the supply chain, not a convenience.
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.next/
+data/
+pnpm-lock.yaml
+*.log
+
+# Generated from the command registry by scripts/generate-command-docs.mjs.
+# Prettier would realign its tables, so the generator's output would never match
+# the file on disk and `pnpm docs:check` could not tell drift from reformatting.
+docs/commands.md

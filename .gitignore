@@ -1,0 +1,32 @@
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+.next/
+out/
+
+# Runtime data (RDB snapshots / AOF logs land here from Phase 12+)
+data/
+*.myrdb
+*.myaof
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+
+# Tooling caches
+.eslintcache
+.vitest/
+.turbo/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

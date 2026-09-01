@@ -1,0 +1,19 @@
+{
+  "name": "@myredis/commands",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MyRedis command registry and command implementations.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@myredis/core": "workspace:*",
+    "@myredis/data-structures": "workspace:*",
+    "@myredis/protocol": "workspace:*",
+    "@myredis/shared": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

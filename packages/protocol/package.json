@@ -1,0 +1,16 @@
+{
+  "name": "@myredis/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "RESP (REdis Serialization Protocol) parser and encoder for MyRedis.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@myredis/shared": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

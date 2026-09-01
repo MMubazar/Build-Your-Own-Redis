@@ -1,0 +1,17 @@
+{
+  "name": "@myredis/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MyRedis storage engine: keyspace, logical databases, values and key metadata.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@myredis/data-structures": "workspace:*",
+    "@myredis/shared": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,216 @@
+# Roadmap
+
+32 phases. Each phase ends with: architecture explained, code written, tests passing,
+functionality verified, documentation updated. Nothing is marked done until its tests run
+green.
+
+**Current position: Phase 9 complete.**
+
+---
+
+## Legend
+
+| Mark | Meaning                |
+| ---- | ---------------------- |
+| ✅   | implemented and tested |
+| ▶    | next                   |
+| ·    | not started            |
+
+---
+
+## Foundation
+
+| #   | Phase                                                             | Status | Delivered                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --- | ----------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Project foundation: monorepo, config, logging, errors, TCP server | ✅     | pnpm workspaces; schema-driven fail-fast config; zero-dependency structured logger with secret redaction; Redis-compatible typed error hierarchy; TCP listener, client registry, connection manager with backpressure and idle timeouts; lifecycle state machine; ordered graceful shutdown; inline `PING`/`ECHO`/`QUIT`; 295 tests; differential verification against real Redis                                                                      |
+| 2   | RESP2 parser and encoder                                          | ✅     | `packages/protocol`: growable `ByteBuffer` (amortised O(1) append, no O(n²) concat); incremental `RespRequestParser` — a five-state machine that resumes across any packet boundary; inline + multibulk framing; every reference protocol error; `RespEncoder` with pre-encoded shared replies and an integer cache; `Reply` value tree; `RespCommand`. **`redis-cli` now works.** 62/62 differential cases match; 467 tests                           |
+| 3   | Core database: `SET`, `GET`, `DEL`, `EXISTS`                      | ✅     | `packages/core`: three-layer storage (`Keyspace` → `Database` → `StorageEngine`), `RedisValue`, latin1 key codec, computed `describeKey`, lazy expiry seam, keyspace-change hook. `packages/commands`: `CommandRegistry`, `defineCommand` (requires syntax, summary and complexity), 10 commands, reference-verified arity/flags/key specs. `CommandExecutor` with per-command stats. Generated command reference. 97/97 differential cases; 651 tests |
+
+## Data structures
+
+| #   | Phase                                                   | Status |
+| --- | ------------------------------------------------------- | ------ |
+| 4   | Strings, lists, sets, hashes, sorted sets               | ✅     | `packages/data-structures`: ring-buffer `Deque` (O(1) both ends _and_ O(1) indexing), `SkipList` with rank spans (O(log n) rank/range), `SortedSet` = skip list + score map, `RedisList`/`RedisSet`/`RedisHash`. 64 commands. BigInt counters (int64), two separate float renderings verified byte-for-byte. **350/350 command replies identical to reference**; 807 tests                                                                                                                                                                                                         |
+| 5   | TTL and expiration (lazy + active, expiration manager)  | ✅     | `MinHeap` expiry index (O(1) idle cycle vs. Redis' 20 dict probes), `ExpirationManager` with round-robin cursor and a time budget derived from `REDIS_HZ`, `ExpirationScheduler` (the only timer, unref'd). 7 commands. Int64 overflow and nearest-second rounding reproduced. **440/440 command replies identical**; 848 tests                                                                                                                                                                                                                                                    |
+| 6   | Incremental scanning: `SCAN`, `SSCAN`, `HSCAN`, `ZSCAN` | ✅     | `ScanIndex`: a tombstoned slot array giving O(1) cursor resumption with a position no neighbour can move — Redis' reverse-binary bucket iteration does not port to a JS `Map`. Built lazily, so a server that never scans pays nothing. `stringmatchlen` ported byte for byte for `MATCH`, with six counter-intuitive behaviours verified. `SCAN … TYPE`, `strtoul` cursor parsing, the five-step validation order. 75 commands. **4712/4712 glob decisions, 530/530 replies and 126/126 complete iterations identical to reference**; 942 tests. See [`scanning.md`](scanning.md) |
+
+## Semantics
+
+| #   | Phase                                    | Status |
+| --- | ---------------------------------------- | ------ |
+| 7   | Transactions: `MULTI`, `EXEC`, `DISCARD` | ✅     | `TransactionManager` on the client, with the two abort paths kept distinct — `EXECABORT` for a command that failed to _queue_, a nil array for a broken watch — and no rollback, reproduced deliberately. Queueing sits exactly where Redis puts it in `processCommand`, which is observable. `EXEC` rejected on its own arity reports `EXECABORT … because of:` rather than a plain error                                                                                                                                                                                                                                |
+| 8   | `WATCH` — optimistic concurrency control | ✅     | Done with Phase 7, because the transaction semantics are not testable without it. `WatchRegistry`: key → watchers, nested by database, so a write with nobody watching costs one `Map.size` check. Exposed and fixed several signalling bugs — no-op collection writes over-signalled, `EXPIRE`/`PERSIST` under-signalled. `EXEC` also checks whether a watched key is past its TTL even when nothing collected it. 80 commands. **281/281 transaction replies identical to reference**; 1031 tests. See [`transactions.md`](transactions.md)                                                                             |
+| 9   | Pub/sub                                  | ✅     | `PubSubRegistry`: channel → subscribers and pattern → subscribers, **not** nested by database, because `SELECT` has no bearing on pub/sub. The first frames the server sends unasked, which is why backpressure stops being theoretical and why a fourth differential harness was needed — one that pairs nothing and compares drained bytes, so the _absence_ of a message is testable too. Subscriber mode as an executor gate placed exactly where Redis puts it. Patterns reuse Phase 6's `globMatch`. 86 commands. **119/119 pub/sub observations identical to reference**; 1083 tests. See [`pubsub.md`](pubsub.md) |
+| 10  | Blocking commands: `BLPOP`, `BRPOP`      | ·      |
+| 11  | Authentication: `AUTH`                   | ·      |
+
+## Durability
+
+| #   | Phase                       | Status |
+| --- | --------------------------- | ------ |
+| 12  | RDB snapshots               | ·      |
+| 13  | AOF append-only log         | ·      |
+| 14  | Startup recovery and replay | ·      |
+
+## Resource management
+
+| #   | Phase                                              | Status |
+| --- | -------------------------------------------------- | ------ |
+| 15  | Memory accounting, `MEMORY USAGE`, `INFO MEMORY`   | ·      |
+| 16  | Eviction: policy interface, LRU                    | ·      |
+| 17  | Metrics and monitoring: `INFO`, latency, hit ratio | ·      |
+
+## Observability surface
+
+| #   | Phase                      | Status |
+| --- | -------------------------- | ------ |
+| 18  | Management API (Fastify)   | ·      |
+| 19  | WebSocket real-time events | ·      |
+
+## MyRedis Studio
+
+| #   | Phase                                         | Status |
+| --- | --------------------------------------------- | ------ |
+| 20  | Dashboard foundation (Next.js, design system) | ·      |
+| 21  | Three.js interactive engine visualisation     | ·      |
+| 22  | Built-in CLI console                          | ·      |
+| 23  | Key browser and inspector                     | ·      |
+| 24  | Memory analytics                              | ·      |
+| 25  | Persistence dashboard                         | ·      |
+| 26  | Pub/sub dashboard                             | ·      |
+| 27  | Benchmark dashboard                           | ·      |
+
+## Hardening
+
+| #   | Phase                                           | Status |
+| --- | ----------------------------------------------- | ------ |
+| 28  | Testing: unit, integration, E2E (Playwright)    | ·      |
+| 29  | Performance optimisation, driven by measurement | ·      |
+| 30  | Docker and compose                              | ·      |
+| 31  | Documentation                                   | ·      |
+| 32  | Final production hardening                      | ·      |
+
+---
+
+## Groundwork already laid for later phases
+
+Phase 1 deliberately shaped a few things so later phases slot in rather than rewrite:
+
+| Prepared in Phase 1                                                                  | Used by                                                                    |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `handlerFactory` seam in `ConnectionManager`                                         | used in Phase 2: the RESP pipeline dropped in with zero networking changes |
+| `RECOVERING` lifecycle state and `LoadingError`                                      | Phase 14 gates readiness on replay                                         |
+| `ClientConnection.transaction`                                                       | Phase 7                                                                    |
+| `ClientConnection.watchedKeys`                                                       | Phase 8                                                                    |
+| `ClientConnection.subscriptions` / `patternSubscriptions`                            | Phase 9                                                                    |
+| `ClientConnection.blocked` and `createDeferred()`                                    | Phase 10                                                                   |
+| `authenticated` flag, `NOAUTH`/`WRONGPASS`/`AuthNotEnabled` errors, `REDIS_PASSWORD` | Phase 11                                                                   |
+| `persistence.*` config, `PersistenceError`, shutdown orders 40/50                    | Phase 12–14                                                                |
+| `parseByteSize`, `formatBytes`, `memory.*` config, `OutOfMemoryError`                | Phase 15–16                                                                |
+| `server.info()` / `health()` shapes, registry lifetime counters                      | Phase 17–18                                                                |
+| `client.connected` / `client.disconnected` / `server.state` events (§76 names)       | Phase 19                                                                   |
+| `tokenizeInlineCommand`                                                              | moved to `packages/protocol` in Phase 2, as planned                        |
+| Differential verification harness                                                    | every protocol phase                                                       |
+
+Nothing above is a stub that returns fake data. Each is either a real value in use or an
+empty container with a documented owner.
+
+## Groundwork laid in Phase 2
+
+| Prepared in Phase 2                                                | Used by                                          |
+| ------------------------------------------------------------------ | ------------------------------------------------ |
+| `RespCommand` with `argc` matching Redis' arity convention         | Phase 3's command registry                       |
+| `Reply` value tree (`status`/`bulk`/`integer`/`array`/`map`/`nil`) | every command from Phase 3 on                    |
+| `SHARED` pre-encoded replies and the integer cache                 | hot-path replies in Phase 3+                     |
+| `Reply.nilArray()` distinct from an empty array                    | `EXEC` after a broken `WATCH` (Phase 8)          |
+| `SHARED.queued`                                                    | `MULTI` queueing (Phase 7)                       |
+| `Reply.map()` flattening                                           | `HGETALL`, `CONFIG GET`, `XRANGE` (Phase 13, 17) |
+| `Reply.double()` matching `ZSCORE` formatting                      | sorted sets (Phase 4)                            |
+| `RespEncoder` threading `protocolVersion`                          | `HELLO 3` / RESP3                                |
+| `parser.stats` (commands, inline split, bytes)                     | `INFO stats` (Phase 17)                          |
+| `ByteBuffer.shrinkIfOversized`                                     | per-client memory accounting (Phase 15)          |
+| `scripts/reference-redis.mjs` disposable instance                  | every phase that captures fixtures               |
+
+## Groundwork laid in Phase 3
+
+| Prepared in Phase 3                                                     | Used by                                          |
+| ----------------------------------------------------------------------- | ------------------------------------------------ |
+| `StorageEngine` expiry map + `Database` lazy-expiry check on every read | Phase 5's `EXPIRE`/`TTL` family and active cycle |
+| `Database#collectExpired(limit)`                                        | Phase 5's active expiry cycle                    |
+| `onKeyChange` hook at every mutation site, emitting the §76 event names | Phase 8 `WATCH`, Phase 19 dashboard events       |
+| `Command#keyPositions()` from declared `firstKey`/`lastKey`/`keyStep`   | Phase 8 `WATCH`, keyspace notification           |
+| `CommandFlag.DENYOOM` on write commands                                 | Phase 15 memory ceiling                          |
+| `CommandFlag.NO_AUTH` and the executor's `#assertAllowed` hook          | Phase 11 `AUTH`                                  |
+| `CommandFlag.LOADING` and the same hook                                 | Phase 14 recovery gating                         |
+| `CommandFlag.NO_MULTI`                                                  | Phase 7 transactions                             |
+| `client.closeAfterReply`                                                | Phase 11 auth failures, Phase 18 `CLIENT KILL`   |
+| `RedisValue.lastAccessAt` / `accessCount`, updated on every read        | Phase 16 LRU and LFU                             |
+| `describeKey()` and `PER_KEY_OVERHEAD_BYTES`                            | Phase 15 `MEMORY USAGE`, Phase 23 key inspector  |
+| `registry.describe()` and per-command `syntax`/`complexity`             | Phase 18 `COMMAND`, Phase 42 command explorer    |
+| `registry.writeCommands()`                                              | Phase 13 AOF                                     |
+| `executor.stats` with per-command calls, errors and mean latency        | Phase 17 `INFO commandstats`                     |
+| `keyspace.stats()` in `INFO keyspace` shape                             | Phase 17                                         |
+| `scripts/generate-command-docs.mjs` + `pnpm docs:check`                 | every phase that adds commands                   |
+
+## Groundwork laid in Phase 4
+
+| Prepared in Phase 4                                                                                           | Used by                                          |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `Database#getOrCreateTyped` / `commitCollection` — one call handles empty-key deletion and the keyspace event | every collection command from here on            |
+| `Database#replaceStringKeepingTtl` — the TTL-preserving write path                                            | Phase 5's `GETEX`/`PERSIST` semantics            |
+| `SET EX`/`PX`/`KEEPTTL`, `SETEX`, `PSETEX` writing real expiries                                              | Phase 5's `TTL`/`EXPIRE` family reads them       |
+| `parseRedisInteger64`, `addInt64`, int64-aware `encodeInteger`                                                | every future counter command                     |
+| `formatRedisDouble` (%.17g) and `formatRedisFloat` (fixed)                                                    | `ZINCRBY`, `ZRANGEBYSCORE`, `GEO*`               |
+| `parseScoreBound` with `(` exclusive bounds                                                                   | `ZRANGEBYSCORE`, `ZREMRANGEBYSCORE` (later)      |
+| `SkipList.firstInScoreRange`                                                                                  | `ZRANGEBYSCORE` (later)                          |
+| `SortedSet.add` returning `{ added, changed }`                                                                | `ZADD`'s `CH` option (later)                     |
+| `normalizeRangeIndices` / `normalizeIndex`                                                                    | every future range command                       |
+| `RedisList` two-ended API                                                                                     | Phase 10's `BLPOP`/`BRPOP`                       |
+| `scripts/verify-commands.mjs` with named scenario groups                                                      | every phase that adds commands                   |
+| `RedisValue.elementCount` / `payloadBytes` per type                                                           | Phase 15 memory accounting, Phase 23 key browser |
+
+## Groundwork laid in Phase 9
+
+| Prepared in Phase 9                                           | Used by                                                         |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| `PubSubRegistry` and the push path through `client.write`     | Phase 24's WebSocket event stream, Phase 26's pub/sub dashboard |
+| The subscriber-mode gate, as an allow-list in the executor    | Phase 11's auth gate sits beside it                             |
+| `verify-pubsub.mjs`: drain-based comparison, no reply pairing | anything else that pushes — keyspace notifications, `MONITOR`   |
+| `UnknownSubcommandError`                                      | `CLIENT`, `CONFIG`, `OBJECT`, `MEMORY` in Phases 15–18          |
+| `globMatch` proven on a second caller                         | Phase 30's ACL key patterns, the third                          |
+
+## Groundwork laid in Phase 7
+
+| Prepared in Phase 7                                                | Used by                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `WatchRegistry` (key → watchers, nested by database)               | Phase 9's keyspace notifications want the same shape                     |
+| `client.released`, carrying the client object on disconnect        | Phase 9's subscriptions and Phase 10's blocking waiters must release too |
+| `commitCollection(key, created, changed)`                          | every future collection command, and Phase 13's AOF change feed          |
+| `ctx.transactions` as a command-facing seam                        | Phase 12's scripting, which also has to run commands from a command      |
+| `CommandExecutor#run` split from `execute`                         | anything that has to run an already-validated command                    |
+| `Command#hasFlag`                                                  | Phase 11's `no-auth`, Phase 15's `denyoom`                               |
+| `Database#isExpiredKey`                                            | Phase 16's eviction, which asks the same question                        |
+| `verify-transactions.mjs`: multi-connection differential scenarios | Phase 9's pub/sub, which is equally untestable on one connection         |
+
+## Groundwork laid in Phase 6
+
+| Prepared in Phase 6                                                     | Used by                                                                       |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `globMatch` (byte-exact `stringmatchlen`)                               | `KEYS`, Phase 9's `PSUBSCRIBE` pattern channels, Phase 30's ACL key patterns  |
+| `ScanIndex` (O(1) stable-position iteration)                            | Phase 12's RDB key walk, Phase 16's eviction sampling, Phase 23's key browser |
+| `isMatchAllPattern` as a call-site requirement, not a shortcut          | every future command taking a pattern                                         |
+| Cursor plumbing on `Database`/`StorageEngine` and all three collections | Phase 23's paginated dashboard views                                          |
+| `verify:scan`: multiset comparison of complete iterations               | any future command whose reply order is unspecified                           |
+| `SHARED.emptyScan`                                                      | the same pre-encoded-reply pattern for later cursor commands                  |
+
+## Groundwork laid in Phase 5
+
+| Prepared in Phase 5                                                          | Used by                                                               |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `MinHeap` (generic, comparator-driven)                                       | any future priority queue — Phase 10's blocking timeouts              |
+| `ExpirationScheduler` pattern: pure logic in core, the only timer in the app | Phase 13's AOF fsync cycle, Phase 16's eviction sampling              |
+| `REDIS_HZ` and `server.cronIntervalMs`                                       | every future background cycle                                         |
+| `ExpirationManager#drain()`                                                  | Phase 12's pre-snapshot drain, so a dead key is never persisted       |
+| `ExpirationManager#nextExpiryAt()`                                           | a future sleep-until-due scheduler, if polling ever proves too coarse |
+| `Database#collectDueKeys(limit)` returning `{ expired, examined }`           | Phase 17's `INFO stats`                                               |
+| `replaceStringKeepingTtl` vs `setString` as the TTL-clearing distinction     | every future string command                                           |

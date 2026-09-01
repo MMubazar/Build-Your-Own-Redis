@@ -1,0 +1,49 @@
+{
+  "name": "myredis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A Redis-compatible in-memory database built from scratch in JavaScript.",
+  "license": "MIT",
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "redis": "node apps/redis-server/bin/myredis-server.js",
+    "dev": "node --watch apps/redis-server/bin/myredis-server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm run lint && pnpm run format:check && pnpm run docs:check && pnpm run test",
+    "verify:reference": "node scripts/verify-against-reference.mjs",
+    "reference:start": "node scripts/reference-redis.mjs start",
+    "reference:stop": "node scripts/reference-redis.mjs stop",
+    "docs:commands": "node scripts/generate-command-docs.mjs",
+    "docs:check": "node scripts/generate-command-docs.mjs --check",
+    "verify:commands": "node scripts/verify-commands.mjs",
+    "verify:glob": "node scripts/verify-glob.mjs",
+    "verify:scan": "node scripts/verify-scan.mjs",
+    "verify:transactions": "node scripts/verify-transactions.mjs",
+    "verify:pubsub": "node scripts/verify-pubsub.mjs",
+    "verify": "pnpm run verify:reference && pnpm run verify:commands && pnpm run verify:glob && pnpm run verify:scan && pnpm run verify:transactions && pnpm run verify:pubsub"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@myredis/commands": "workspace:*",
+    "@myredis/config": "workspace:*",
+    "@myredis/core": "workspace:*",
+    "@myredis/data-structures": "workspace:*",
+    "@myredis/protocol": "workspace:*",
+    "@myredis/redis-server": "workspace:*",
+    "@myredis/shared": "workspace:*",
+    "eslint": "^10.9.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "vitest": "^3.2.4"
+  }
+}
