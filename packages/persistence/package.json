@@ -1,0 +1,14 @@
+{
+  "name": "@myredis/persistence",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./rdb": "./src/rdb/index.js"
+  },
+  "dependencies": {
+    "@myredis/core": "workspace:*",
+    "@myredis/shared": "workspace:*"
+  }
+}
