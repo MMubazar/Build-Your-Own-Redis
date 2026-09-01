@@ -317,7 +317,9 @@ describe('PUBSUB', () => {
   });
 
   it('needs a subcommand', () => {
-    expect(h.runExpectingError('PUBSUB')).toBe("ERR wrong number of arguments for 'pubsub' command");
+    expect(h.runExpectingError('PUBSUB')).toBe(
+      "ERR wrong number of arguments for 'pubsub' command",
+    );
   });
 });
 
