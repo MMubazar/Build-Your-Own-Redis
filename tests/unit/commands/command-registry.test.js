@@ -192,6 +192,10 @@ describe('the default registry', () => {
     // exists. Kept in sync with docs/commands.md, which is generated.
     expect(registry.names()).toEqual([
       'APPEND',
+      'AUTH',
+      'BGSAVE',
+      'BLPOP',
+      'BRPOP',
       'DBSIZE',
       'DECR',
       'DECRBY',
@@ -220,6 +224,7 @@ describe('the default registry', () => {
       'INCR',
       'INCRBY',
       'INCRBYFLOAT',
+      'LASTSAVE',
       'LINDEX',
       'LINSERT',
       'LLEN',
@@ -245,6 +250,7 @@ describe('the default registry', () => {
       'RPOP',
       'RPUSH',
       'SADD',
+      'SAVE',
       'SCAN',
       'SCARD',
       'SDIFF',
@@ -278,7 +284,7 @@ describe('the default registry', () => {
       'ZSCAN',
       'ZSCORE',
     ]);
-    expect(registry.size).toBe(86);
+    expect(registry.size).toBe(92);
   });
 
   it('documents a syntax, summary and complexity for every command', () => {

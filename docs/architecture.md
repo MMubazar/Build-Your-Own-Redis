@@ -440,23 +440,28 @@ Three levels, each catching what the others cannot:
 2. **Integration tests** — a real `MyRedisServer` on port 0, asserting on **raw wire
    bytes**. Port 0 keeps the suite parallel-safe and collision-free with a local Redis. No
    client library, because a tolerant parser would hide the framing bugs under test.
-3. **Differential verification** — five harnesses, each shaped by what it can honestly
+3. **Differential verification** — eight harnesses, each shaped by what it can honestly
    compare:
 
-   | Harness                                                                   | Compares                                       | Cases |
-   | ------------------------------------------------------------------------- | ---------------------------------------------- | ----- |
-   | [`verify-against-reference.mjs`](../scripts/verify-against-reference.mjs) | protocol _framing_, raw payloads               | 97    |
-   | [`verify-commands.mjs`](../scripts/verify-commands.mjs)                   | _semantics_, byte for byte                     | 530   |
-   | [`verify-glob.mjs`](../scripts/verify-glob.mjs)                           | `MATCH` decisions, as a cross product          | 4712  |
-   | [`verify-scan.mjs`](../scripts/verify-scan.mjs)                           | **complete iterations**, as multisets          | 126   |
-   | [`verify-transactions.mjs`](../scripts/verify-transactions.mjs)           | replies across **two interleaved connections** | 281   |
+   | Harness                                                                   | Compares                                                             | Cases |
+   | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | ----- |
+   | [`verify-against-reference.mjs`](../scripts/verify-against-reference.mjs) | protocol _framing_, raw payloads                                     | 97    |
+   | [`verify-commands.mjs`](../scripts/verify-commands.mjs)                   | _semantics_, byte for byte                                           | 530   |
+   | [`verify-glob.mjs`](../scripts/verify-glob.mjs)                           | `MATCH` decisions, as a cross product                                | 4712  |
+   | [`verify-scan.mjs`](../scripts/verify-scan.mjs)                           | **complete iterations**, as multisets                                | 126   |
+   | [`verify-transactions.mjs`](../scripts/verify-transactions.mjs)           | replies across **two interleaved connections**                       | 281   |
+   | [`verify-pubsub.mjs`](../scripts/verify-pubsub.mjs)                       | **drained bytes**, pairing nothing to anything                       | 119   |
+   | [`verify-blocking.mjs`](../scripts/verify-blocking.mjs)                   | drained bytes **over time**, including silence                       | 115   |
+   | [`verify-auth.mjs`](../scripts/verify-auth.mjs)                           | replies with and without a password, **reconfiguring the reference** | 70    |
 
-   The last two exist because the first two cannot express what they test. `SCAN` cursors
-   and page boundaries differ between two correct servers, so only the outcome of a full
-   iteration is comparable; and `WATCH` is meaningless on one connection, since its whole
-   subject is what somebody _else's_ write does to your transaction. Commands whose reply
-   order Redis does not guarantee are compared as multisets, and non-deterministic ones by
-   reply type.
+   The last three exist because the harnesses above them cannot express what they test.
+   `SCAN` cursors and page boundaries differ between two correct servers, so only the
+   outcome of a full iteration is comparable. `WATCH` is meaningless on one connection,
+   since its whole subject is what somebody _else's_ write does to your transaction.
+   And pub/sub breaks the one-command-one-reply assumption the first three rest on, so
+   its harness compares **drained buffers** — which is also the only way to assert that
+   a message did _not_ arrive. Commands whose reply order Redis does not guarantee are
+   compared as multisets, and non-deterministic ones by reply type.
 
 Level 3 exists because levels 1 and 2 share a blind spot: an assertion written from memory
 can be confidently wrong. It found two real Phase 1 defects (backticks in the

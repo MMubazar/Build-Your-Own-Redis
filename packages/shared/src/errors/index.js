@@ -21,6 +21,8 @@ export {
   DatabaseIndexError,
   InvalidDatabaseIndexError,
   InvalidCursorError,
+  TimeoutNotFloatError,
+  TimeoutNegativeError,
   SubscriberModeError,
   UnknownSubcommandError,
   OutOfMemoryError,

@@ -271,26 +271,36 @@ differ, plus the `HELLO` handshake that negotiates the version.
 
 Tracked honestly, per project rule §79.
 
-| Difference                                                                                            | Status                                                                           |
-| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| 80 commands implemented; see [`commands.md`](commands.md)                                             | Phase 9+                                                                         |
-| `ZADD` takes no options (`NX`/`XX`/`CH`/`INCR`)                                                       | later                                                                            |
-| `LPOP key count` is refused, matching the 6.0 arity; it is a 6.2 addition                             | later                                                                            |
-| `GETDEL` and `GETEX` are absent — 6.2 commands the reference cannot validate                          | later                                                                            |
-| `INCRBYFLOAT` differs in the final digits: Redis uses 80-bit long double, JS has a 64-bit double      | inherent, documented                                                             |
-| `SPOP`/`SRANDMEMBER` are O(n) where Redis is O(1)                                                     | Phase 29 measures before changing it                                             |
-| `EXPIRE` takes no `NX`/`XX`/`GT`/`LT` options                                                         | Redis 7 additions                                                                |
-| `EXPIRE` with an overflowing timeout deletes the key instead of rejecting it                          | the reference 6.0 behaviour, reproduced; see [`expiration.md`](expiration.md) §5 |
-| `FLUSHDB`/`FLUSHALL` accept `ASYNC` but perform it synchronously                                      | no lazy-free thread; latency only                                                |
-| No `COMMAND`, so interactive `redis-cli` cannot build its completion table                            | Phase 18                                                                         |
-| `WRONGPASS` follows 6.0.16 wording, not the 6.2+ "or user is disabled"                                | deliberate; see §11                                                              |
-| A NUL byte inside an inline command is data; Redis' C string handling truncates at it                 | deliberate, documented                                                           |
-| `KEYS` is absent — the unbounded keyspace walk `SCAN` exists to replace                               | deliberate; see [`scanning.md`](scanning.md) §1                                  |
-| `SCAN` with a cursor the server never issued reports completion; Redis masks it into its bucket space | deliberate; see [`scanning.md`](scanning.md) §9                                  |
-| `SCAN` cursor values and page boundaries differ from Redis' — both are implementation details         | inherent; `verify:scan` compares complete iterations instead                     |
-| `SELECT` inside `MULTI` leaves the connection on the new database after `EXEC`                        | the reference behaviour, reproduced; see [`transactions.md`](transactions.md) §8 |
-| No `HELLO`, no RESP3                                                                                  | later phase                                                                      |
-| Shutdown sends `-ERR server is shutting down`; Redis sends nothing                                    | MyRedis addition                                                                 |
+| Difference                                                                                            | Status                                                                                |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 92 commands implemented; see [`commands.md`](commands.md)                                             | Phase 13+                                                                             |
+| `ZADD` takes no options (`NX`/`XX`/`CH`/`INCR`)                                                       | later                                                                                 |
+| `LPOP key count` is refused, matching the 6.0 arity; it is a 6.2 addition                             | later                                                                                 |
+| `GETDEL` and `GETEX` are absent — 6.2 commands the reference cannot validate                          | later                                                                                 |
+| `INCRBYFLOAT` differs in the final digits: Redis uses 80-bit long double, JS has a 64-bit double      | inherent, documented                                                                  |
+| `SPOP`/`SRANDMEMBER` are O(n) where Redis is O(1)                                                     | Phase 29 measures before changing it                                                  |
+| `EXPIRE` takes no `NX`/`XX`/`GT`/`LT` options                                                         | Redis 7 additions                                                                     |
+| `EXPIRE` with an overflowing timeout deletes the key instead of rejecting it                          | the reference 6.0 behaviour, reproduced; see [`expiration.md`](expiration.md) §5      |
+| `FLUSHDB`/`FLUSHALL` accept `ASYNC` but perform it synchronously                                      | no lazy-free thread; latency only                                                     |
+| No `COMMAND`, so interactive `redis-cli` cannot build its completion table                            | Phase 18                                                                              |
+| `WRONGPASS` follows 6.0.16 wording, not the 6.2+ "or user is disabled"                                | deliberate; see §11                                                                   |
+| A NUL byte inside an inline command is data; Redis' C string handling truncates at it                 | deliberate, documented                                                                |
+| `KEYS` is absent — the unbounded keyspace walk `SCAN` exists to replace                               | deliberate; see [`scanning.md`](scanning.md) §1                                       |
+| `SCAN` with a cursor the server never issued reports completion; Redis masks it into its bucket space | deliberate; see [`scanning.md`](scanning.md) §9                                       |
+| `SCAN` cursor values and page boundaries differ from Redis' — both are implementation details         | inherent; `verify:scan` compares complete iterations instead                          |
+| `SELECT` inside `MULTI` leaves the connection on the new database after `EXEC`                        | the reference behaviour, reproduced; see [`transactions.md`](transactions.md) §8      |
+| `BRPOPLPUSH` is absent; `BLPOP` and `BRPOP` are implemented                                           | later                                                                                 |
+| `BLPOP k 0.001` waits 1ms; the reference waits forever                                                | 80-bit long double rounding; see [`blocking.md`](blocking.md) §5                      |
+| a blocking timeout fires on its own timer, not on the `hz` cron                                       | tighter than the reference, deliberately                                              |
+| No ACL: `AUTH` knows one user, `default`                                                              | the two-argument form is still exact; see [`authentication.md`](authentication.md) §3 |
+| No `CONFIG SET requirepass` — the password is a startup option                                        | `CONFIG` arrives in Phase 18                                                          |
+| No automatic save points (`save 900 1`) — snapshots are on demand                                     | Phase 13, with the AOF cron                                                           |
+| RDB is written but never read; a snapshot does not survive a restart yet                              | Phase 14                                                                              |
+| Snapshots are never LZF-compressed                                                                    | optional per string; larger files, never invalid                                      |
+| `BGSAVE` blocks for serialisation instead of forking                                                  | Node has no `fork`; measured in [`persistence.md`](persistence.md) §4                 |
+| `RESET` is absent — a 6.2 command the reference cannot validate                                       | later                                                                                 |
+| No `HELLO`, no RESP3                                                                                  | later phase                                                                           |
+| Shutdown sends `-ERR server is shutting down`; Redis sends nothing                                    | MyRedis addition                                                                      |
 
 ### On the remaining option gaps
 
@@ -329,6 +339,26 @@ Verified reference behaviours that MyRedis _does_ match, and that are easy to ge
 | `LTRIM k 0 -1`, `LSET k 0 <same value>`            | likewise unconditional                                                  |
 | `PERSIST` on a key with no TTL                     | answers `0` and breaks no watch                                         |
 | `FLUSHDB` while watching a key that does not exist | leaves the watch intact                                                 |
+| `PING` on a subscriber connection                  | a two-element array with a lower-case `pong`, not `+PONG`               |
+| `PUBLISH`/`PUBSUB` on a subscriber connection      | refused, despite both carrying the `pubsub` flag                        |
+| dropping the last channel while holding a pattern  | still in subscriber mode                                                |
+| `UNSUBSCRIBE` with nothing subscribed              | one frame carrying a **nil** channel name                               |
+| `PUBSUB NUMPAT`                                    | counts pattern _subscriptions_: two clients on one pattern give 2       |
+| `PUBSUB NUMPAT extra`                              | `Unknown subcommand …`, not an arity error                              |
+| `SELECT` and pub/sub                               | unrelated: a subscriber on db 0 hears a publish from db 7               |
+| `BLPOP k 0`                                        | waits **indefinitely**; zero is the sentinel, not "give up now"         |
+| `BLPOP k inf`, `BLPOP k 1e300`                     | `timeout is negative` — the cast to `long long` overflows               |
+| `BLPOP k 0.0009`, `BLPOP k -0.0009`                | wait indefinitely: truncated to 0 before the sign is read               |
+| `BLPOP missing str 0`                              | `WRONGTYPE` — the key scan does not stop at the first miss              |
+| `BLPOP` inside `EXEC`                              | `*-1` immediately; blocking there would deadlock                        |
+| a waiter and a pushing transaction                 | served after `EXEC`, so an `LRANGE` inside sees both elements           |
+| `AUTH default anything` with **no** password set   | `+OK` — the default user carries `nopass`                               |
+| `AUTH anything` with no password set               | the long "no password configured" error, not `+OK`                      |
+| a wrong password, a wrong user, a missing user     | one identical `WRONGPASS`, so users cannot be enumerated                |
+| a failed `AUTH` after a successful one             | still authenticated                                                     |
+| `GET` with no argument, unauthenticated            | the arity error — lookup and arity precede the auth check               |
+| `QUIT` unauthenticated                             | `+OK`; it never reaches the command table                               |
+| `PING` unauthenticated                             | `NOAUTH` — `PING` is **not** exempt                                     |
 | a watched key past its TTL that nothing collected  | `EXEC` still aborts — it tests expiry itself                            |
 
 ## 11. Version notes

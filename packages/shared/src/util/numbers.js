@@ -1,7 +1,23 @@
-import { NotAnIntegerError, NotAFloatError, IncrementOverflowError } from '../errors/command.js';
+import {
+  NotAnIntegerError,
+  NotAFloatError,
+  IncrementOverflowError,
+  TimeoutNotFloatError,
+  TimeoutNegativeError,
+} from '../errors/command.js';
 
 /** Signed 64-bit bounds. Redis counters are `long long`, wider than a JS safe integer. */
 export const INT64_MIN = -(2n ** 63n);
+/**
+ * Where a double stops fitting in a signed 64-bit integer.
+ *
+ * `2 ** 63` exactly, which is representable; writing `9223372036854775807` as a literal
+ * is not, and silently rounds up to this same value. Since `INT64_MAX` is `2**63 - 1`,
+ * "past the maximum" and "at least `2**63`" mean the same thing for an integer, and
+ * `INT64_MIN` is `-(2**63)` on the nose.
+ */
+const INT64_OVERFLOW_AT = 2 ** 63;
+
 export const INT64_MAX = 2n ** 63n - 1n;
 
 /**
@@ -216,4 +232,98 @@ function expandExponential(text) {
   }
 
   return negative ? `-${out}` : out;
+}
+
+/**
+ * The timeout argument of a blocking command, in milliseconds.
+ *
+ * A transliteration of `getTimeoutFromObjectOrReply`, whose three steps produce
+ * behaviour no one would guess from the outside:
+ *
+ * ```c
+ * getLongDoubleFromObjectOrReply(c, object, &ftval, "timeout is not a float or out of range");
+ * tval = (long long) (ftval * 1000.0);
+ * if (tval < 0) { addReplyError(c, "timeout is negative"); }
+ * ```
+ *
+ * The consequences, all read off the reference:
+ *
+ * | Input | Result | Why |
+ * | --- | --- | --- |
+ * | `0` | block forever | zero is the sentinel, not "expire immediately" |
+ * | `1.5`, `1e3`, `0x10` | accepted | `strtold` takes exponents and hex floats |
+ * | `-1` | `timeout is negative` | the obvious case |
+ * | `inf`, `1e300` | **`timeout is negative`** | the cast overflows and lands negative |
+ * | `9223372036854775` | accepted | x1000 still fits in `long long` |
+ * | `9223372036854776` | `timeout is negative` | x1000 does not |
+ * | `nan`, `abc`, `""`, `" 1"` | `timeout is not a float or out of range` | rejected by the parse |
+ *
+ * The overflow row is undefined behaviour in C. On x86-64 it produces `INT64_MIN`,
+ * which is negative, and that is what the reference reports — so reproducing the
+ * *observable* result means treating any out-of-range product as negative.
+ *
+ * @param {string} text latin1
+ * @returns {number} milliseconds; `0` means "no timeout"
+ * @throws {TimeoutNotFloatError | TimeoutNegativeError}
+ */
+export function parseTimeoutMs(text) {
+  // Validates the syntax and rejects `nan`; the value it returns is only used for the
+  // forms exact arithmetic cannot handle.
+  const seconds = parseRedisDouble(text, () => new TimeoutNotFloatError());
+
+  const exact = millisecondsFromPlainDecimal(text);
+  if (exact !== null) {
+    // Out of `long long` range is the same failure as a negative timeout, because the
+    // cast is what makes it negative.
+    if (exact < 0n || exact > INT64_MAX) throw new TimeoutNegativeError();
+    return Number(exact);
+  }
+
+  const truncated = truncateToInt64(seconds * 1000);
+  if (truncated === null || truncated < 0n) throw new TimeoutNegativeError();
+  return Number(truncated);
+}
+
+/**
+ * `x1000` and truncate, done on the decimal string so no precision is lost.
+ *
+ * A double cannot tell `9223372036854775` from `9223372036854776`, yet the reference
+ * accepts the first and rejects the second — it multiplies in an 80-bit `long double`.
+ * Shifting the decimal point three places instead of multiplying sidesteps the
+ * question entirely, and makes the truncation toward zero obvious rather than implied.
+ *
+ * Range is **not** checked here: `null` means only "not a plain decimal", so that the
+ * caller can tell that apart from "too large". Conflating the two let a value past the
+ * boundary fall back to the double path and be accepted.
+ *
+ * @returns {bigint | null} `null` when the text is not a plain decimal — an exponent,
+ *   a hex float or an infinity — in which case the double is precise enough.
+ */
+function millisecondsFromPlainDecimal(text) {
+  const parts = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(text);
+  if (parts === null) return null;
+
+  const whole = parts[2];
+  const fraction = parts[3] ?? '';
+  if (whole === '' && fraction === '') return null;
+
+  // Three digits of the fraction survive; the rest are truncated, which is what the
+  // cast to `long long` does. `0.0009` therefore becomes 0 — and 0 means *no timeout*,
+  // so a sub-millisecond wait blocks forever. Verified, and true of `-0.0009` too:
+  // it truncates to zero before the sign is ever examined.
+  const scaled = BigInt((whole === '' ? '0' : whole) + fraction.padEnd(3, '0').slice(0, 3));
+  return parts[1] === '-' ? -scaled : scaled;
+}
+
+/**
+ * The C cast, reproduced as observed rather than as specified: out-of-range is
+ * undefined behaviour there, and on x86-64 it lands on `INT64_MIN`, which the caller
+ * then reports as a negative timeout. That is why `inf` and `1e300` say *negative*.
+ *
+ * @returns {bigint | null} `null` for anything the cast could not represent
+ */
+function truncateToInt64(milliseconds) {
+  if (!Number.isFinite(milliseconds)) return null;
+  if (milliseconds >= INT64_OVERFLOW_AT || milliseconds < -INT64_OVERFLOW_AT) return null;
+  return BigInt(Math.trunc(milliseconds));
 }

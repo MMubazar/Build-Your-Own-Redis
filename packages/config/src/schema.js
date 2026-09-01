@@ -208,6 +208,14 @@ export const CONFIG_SCHEMA = [
     phase: '12',
   },
   {
+    path: 'persistence.dbFilename',
+    env: 'REDIS_DBFILENAME',
+    type: 'string',
+    default: 'dump.rdb',
+    description: 'Name of the RDB snapshot inside the data directory.',
+    phase: '12',
+  },
+  {
     path: 'persistence.appendOnly',
     env: 'REDIS_APPENDONLY',
     type: 'boolean',

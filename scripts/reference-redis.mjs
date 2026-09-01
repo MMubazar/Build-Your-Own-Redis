@@ -62,6 +62,19 @@ function readState() {
   }
 }
 
+/**
+ * `--load-rdb <file>` starts the reference with a snapshot already in place.
+ *
+ * That is how Phase 12 checks its writer: MyRedis produces a file, a real Redis is
+ * pointed at it, and every key is read back and compared. Nothing else can prove a
+ * binary format is right — a self-written reader would agree with a self-written writer
+ * about any mistake they happened to share.
+ */
+const LOAD_RDB = (() => {
+  const at = process.argv.indexOf('--load-rdb');
+  return at === -1 ? null : process.argv[at + 1];
+})();
+
 async function start() {
   if (await ping(PORT)) {
     process.stdout.write(`reference Redis already answering on port ${PORT}\n`);
@@ -79,6 +92,17 @@ async function start() {
 
   const dir = mkdtempSync(join(tmpdir(), 'myredis-reference-'));
   const pidfile = join(dir, 'redis.pid');
+
+  if (LOAD_RDB !== null) {
+    if (!existsSync(LOAD_RDB)) {
+      process.stderr.write(`no such snapshot: ${LOAD_RDB}\n`);
+      rmSync(dir, { recursive: true, force: true });
+      return 1;
+    }
+    // Copied rather than pointed at, so the server cannot overwrite the file under
+    // test — and so the temp directory stays the only thing it touches.
+    writeFileSync(join(dir, 'dump.rdb'), readFileSync(LOAD_RDB));
+  }
 
   const result = spawnSync(
     'redis-server',

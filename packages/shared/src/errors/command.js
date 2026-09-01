@@ -200,6 +200,29 @@ export class InvalidDatabaseIndexError extends CommandError {
   }
 }
 
+/** A blocking command whose timeout argument is not a number at all. */
+export class TimeoutNotFloatError extends CommandError {
+  constructor(options = {}) {
+    super('timeout is not a float or out of range', options);
+  }
+}
+
+/**
+ * A blocking command whose timeout is negative — including several that do not look
+ * negative.
+ *
+ * Redis parses the timeout as a `long double`, multiplies by 1000 and casts to
+ * `long long`; anything that overflows that cast lands on a negative value and is
+ * reported here. So `BLPOP k inf` and `BLPOP k 1e300` both say *negative*, and the
+ * boundary sits between `9223372036854775` and `9223372036854776` seconds. All
+ * verified rather than reasoned about.
+ */
+export class TimeoutNegativeError extends CommandError {
+  constructor(options = {}) {
+    super('timeout is negative', options);
+  }
+}
+
 /**
  * A command sent on a connection that is in subscriber mode.
  *

@@ -18,7 +18,10 @@ const ping = {
   // -1, matching the reference server, because the reply shape differs in
   // subscriber mode (Phase 9). The argument count is therefore checked in the body.
   arity: -1,
-  flags: [CommandFlag.READONLY, CommandFlag.FAST, CommandFlag.STALE, CommandFlag.NO_AUTH],
+  // No `no-auth`, despite the guess Phase 1 made: `COMMAND INFO ping` on the reference
+  // lists only `stale fast`, and an unauthenticated `PING` really does answer
+  // `NOAUTH Authentication required.` Only `AUTH` and `HELLO` are exempt.
+  flags: [CommandFlag.READONLY, CommandFlag.FAST, CommandFlag.STALE],
   categories: [CommandCategory.FAST, CommandCategory.CONNECTION],
   summary: 'Returns PONG, or echoes the given message.',
   complexity: 'O(1)',

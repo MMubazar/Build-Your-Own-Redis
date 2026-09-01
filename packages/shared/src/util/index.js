@@ -4,6 +4,7 @@ export { createDeferred, sleep, waitFor } from './deferred.js';
 export { parseByteSize, formatBytes, parseRedisInteger } from './bytes.js';
 export { invariant, unreachable } from './assert.js';
 export { globMatch, isMatchAllPattern } from './glob.js';
+export { secretsMatch } from './secrets.js';
 export {
   INT64_MIN,
   INT64_MAX,
@@ -13,4 +14,5 @@ export {
   formatRedisDouble,
   formatRedisFloat,
   parseScoreBound,
+  parseTimeoutMs,
 } from './numbers.js';

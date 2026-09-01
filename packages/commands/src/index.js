@@ -10,13 +10,16 @@
  * lives in the executor and is driven by command *flags*, so no command
  * implementation contains a check that every other command would also need.
  */
-export { Command, defineCommand } from './command.js';
+export { Command, defineCommand, BLOCKED } from './command.js';
 export { CommandRegistry } from './command-registry.js';
 export { CommandFlag, CommandCategory, isKnownFlag } from './command-flags.js';
 export { createDefaultRegistry, COMMAND_GROUPS } from './register-all.js';
 export { connectionCommands } from './commands/connection.js';
+export { authCommands } from './commands/auth.js';
+export { persistenceCommands } from './commands/persistence.js';
 export { stringCommands } from './commands/string.js';
 export { listCommands } from './commands/list.js';
+export { blockingCommands } from './commands/blocking.js';
 export { setCommands } from './commands/set.js';
 export { hashCommands } from './commands/hash.js';
 export { zsetCommands } from './commands/zset.js';

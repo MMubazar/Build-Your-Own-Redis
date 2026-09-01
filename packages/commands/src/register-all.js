@@ -1,5 +1,6 @@
 import { CommandRegistry } from './command-registry.js';
 import { connectionCommands } from './commands/connection.js';
+import { authCommands } from './commands/auth.js';
 import { stringCommands } from './commands/string.js';
 import { listCommands } from './commands/list.js';
 import { setCommands } from './commands/set.js';
@@ -9,8 +10,10 @@ import { expireCommands } from './commands/expire.js';
 import { scanCommands } from './commands/scan.js';
 import { transactionCommands } from './commands/transaction.js';
 import { pubsubCommands } from './commands/pubsub.js';
+import { blockingCommands } from './commands/blocking.js';
 import { genericCommands } from './commands/generic.js';
 import { serverCommands } from './commands/server.js';
+import { persistenceCommands } from './commands/persistence.js';
 
 /**
  * Every command MyRedis implements, grouped the way the docs and the command
@@ -21,6 +24,7 @@ import { serverCommands } from './commands/server.js';
  */
 export const COMMAND_GROUPS = Object.freeze({
   connection: connectionCommands,
+  auth: authCommands,
   string: stringCommands,
   list: listCommands,
   set: setCommands,
@@ -30,8 +34,10 @@ export const COMMAND_GROUPS = Object.freeze({
   scan: scanCommands,
   transaction: transactionCommands,
   pubsub: pubsubCommands,
+  blocking: blockingCommands,
   generic: genericCommands,
   server: serverCommands,
+  persistence: persistenceCommands,
 });
 
 /**

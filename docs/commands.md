@@ -2,7 +2,7 @@
 
 # Command reference
 
-MyRedis implements **86 commands** plus `QUIT`, which is intercepted
+MyRedis implements **92 commands** plus `QUIT`, which is intercepted
 before command lookup and therefore absent from the table (the reference server
 excludes it from `COMMAND INFO` for the same reason).
 
@@ -18,7 +18,13 @@ Anything not listed here answers `ERR unknown command`. See
 | Command | Arity | Flags | Complexity | Summary |
 | --- | --- | --- | --- | --- |
 | `ECHO message` | 2 | readonly, fast | O(1) | Returns the given message. |
-| `PING [message]` | -1 | readonly, fast, stale, no-auth | O(1) | Returns PONG, or echoes the given message. |
+| `PING [message]` | -1 | readonly, fast, stale | O(1) | Returns PONG, or echoes the given message. |
+
+## auth
+
+| Command | Arity | Flags | Complexity | Summary |
+| --- | --- | --- | --- | --- |
+| `AUTH [username] password` | -2 | readonly, no-auth, fast, loading, stale | O(1) | Authenticates the connection. |
 
 ## Strings
 
@@ -142,6 +148,13 @@ Anything not listed here answers `ERR unknown command`. See
 | `SUBSCRIBE channel [channel ...]` | -2 | readonly, pubsub, loading, stale, fast | O(N) where N is the number of arguments | Starts listening to the given channels. |
 | `UNSUBSCRIBE [channel ...]` | -1 | readonly, pubsub, loading, stale, fast | O(N) where N is the number of arguments | Stops listening to the given channels. |
 
+## blocking
+
+| Command | Arity | Flags | Complexity | Summary |
+| --- | --- | --- | --- | --- |
+| `BLPOP key [key ...] timeout` | -3 | write, noscript, blocking | O(N) where N is the number of keys named | Removes the first element of the first non-empty list, waiting if none has one. |
+| `BRPOP key [key ...] timeout` | -3 | write, noscript, blocking | O(N) where N is the number of keys named | Removes the last element of the first non-empty list, waiting if none has one. |
+
 ## Keyspace
 
 | Command | Arity | Flags | Complexity | Summary |
@@ -159,6 +172,14 @@ Anything not listed here answers `ERR unknown command`. See
 | `FLUSHDB [ASYNC]` | -1 | write | O(N) where N is the number of keys in the database | Removes every key from the selected database. |
 | `SELECT index` | 2 | readonly, fast, loading, stale | O(1) | Switches the connection to another logical database. |
 
+## persistence
+
+| Command | Arity | Flags | Complexity | Summary |
+| --- | --- | --- | --- | --- |
+| `BGSAVE [SCHEDULE]` | -1 | readonly, admin, noscript | O(N) where N is the number of keys | Starts a snapshot in the background and answers immediately. |
+| `LASTSAVE` | 1 | readonly, random, loading, stale, fast | O(1) | Unix time of the last successful save, in seconds. |
+| `SAVE` | 1 | readonly, admin, noscript | O(N) where N is the number of keys | Writes a snapshot, blocking the server until it is on disk. |
+
 ## Connection-level
 
 | Command | Arity | Notes |
@@ -174,6 +195,8 @@ rather than re-deriving them per command.
 | Command | firstKey | lastKey | step |
 | --- | --- | --- | --- |
 | `APPEND` | 1 | 1 | 1 |
+| `BLPOP` | 1 | -2 | 1 |
+| `BRPOP` | 1 | -2 | 1 |
 | `DECR` | 1 | 1 | 1 |
 | `DECRBY` | 1 | 1 | 1 |
 | `DEL` | 1 | -1 | 1 |

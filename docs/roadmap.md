@@ -4,7 +4,7 @@
 functionality verified, documentation updated. Nothing is marked done until its tests run
 green.
 
-**Current position: Phase 9 complete.**
+**Current position: Phase 12 complete.**
 
 ---
 
@@ -38,17 +38,17 @@ green.
 
 | #   | Phase                                    | Status |
 | --- | ---------------------------------------- | ------ |
-| 7   | Transactions: `MULTI`, `EXEC`, `DISCARD` | ✅     | `TransactionManager` on the client, with the two abort paths kept distinct — `EXECABORT` for a command that failed to _queue_, a nil array for a broken watch — and no rollback, reproduced deliberately. Queueing sits exactly where Redis puts it in `processCommand`, which is observable. `EXEC` rejected on its own arity reports `EXECABORT … because of:` rather than a plain error                                                                                                                                                                                                                                |
-| 8   | `WATCH` — optimistic concurrency control | ✅     | Done with Phase 7, because the transaction semantics are not testable without it. `WatchRegistry`: key → watchers, nested by database, so a write with nobody watching costs one `Map.size` check. Exposed and fixed several signalling bugs — no-op collection writes over-signalled, `EXPIRE`/`PERSIST` under-signalled. `EXEC` also checks whether a watched key is past its TTL even when nothing collected it. 80 commands. **281/281 transaction replies identical to reference**; 1031 tests. See [`transactions.md`](transactions.md)                                                                             |
-| 9   | Pub/sub                                  | ✅     | `PubSubRegistry`: channel → subscribers and pattern → subscribers, **not** nested by database, because `SELECT` has no bearing on pub/sub. The first frames the server sends unasked, which is why backpressure stops being theoretical and why a fourth differential harness was needed — one that pairs nothing and compares drained bytes, so the _absence_ of a message is testable too. Subscriber mode as an executor gate placed exactly where Redis puts it. Patterns reuse Phase 6's `globMatch`. 86 commands. **119/119 pub/sub observations identical to reference**; 1083 tests. See [`pubsub.md`](pubsub.md) |
-| 10  | Blocking commands: `BLPOP`, `BRPOP`      | ·      |
-| 11  | Authentication: `AUTH`                   | ·      |
+| 7   | Transactions: `MULTI`, `EXEC`, `DISCARD` | ✅     | `TransactionManager` on the client, with the two abort paths kept distinct — `EXECABORT` for a command that failed to _queue_, a nil array for a broken watch — and no rollback, reproduced deliberately. Queueing sits exactly where Redis puts it in `processCommand`, which is observable. `EXEC` rejected on its own arity reports `EXECABORT … because of:` rather than a plain error                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 8   | `WATCH` — optimistic concurrency control | ✅     | Done with Phase 7, because the transaction semantics are not testable without it. `WatchRegistry`: key → watchers, nested by database, so a write with nobody watching costs one `Map.size` check. Exposed and fixed several signalling bugs — no-op collection writes over-signalled, `EXPIRE`/`PERSIST` under-signalled. `EXEC` also checks whether a watched key is past its TTL even when nothing collected it. 80 commands. **281/281 transaction replies identical to reference**; 1031 tests. See [`transactions.md`](transactions.md)                                                                                                                                                                                                                                                        |
+| 9   | Pub/sub                                  | ✅     | `PubSubRegistry`: channel → subscribers and pattern → subscribers, **not** nested by database, because `SELECT` has no bearing on pub/sub. The first frames the server sends unasked, which is why backpressure stops being theoretical and why a fourth differential harness was needed — one that pairs nothing and compares drained bytes, so the _absence_ of a message is testable too. Subscriber mode as an executor gate placed exactly where Redis puts it. Patterns reuse Phase 6's `globMatch`. 86 commands. **119/119 pub/sub observations identical to reference**; 1083 tests. See [`pubsub.md`](pubsub.md)                                                                                                                                                                            |
+| 10  | Blocking commands: `BLPOP`, `BRPOP`      | ✅     | The first commands that cannot answer when they run. A `BLOCKED` sentinel parks the connection and the reply arrives later down the same push path pub/sub built. Waiters are woken from the Phase 3 keyspace hook but served **after** the whole top-level command, which an `LRANGE` inside a pushing transaction can see. One `setTimeout` per waiter rather than a poll — waiters are bounded by connections, not by data — so timeouts are tighter than the reference's `hz` cron. `parseTimeoutMs` does the x1000 on the decimal string, because a double cannot tell `9223372036854775` from `9223372036854776`. 88 commands. **115/115 blocking observations identical to reference**; 1159 tests. See [`blocking.md`](blocking.md)                                                          |
+| 11  | Authentication: `AUTH`                   | ✅     | The hook Phase 1 wrote and deliberately left switched off — with a note explaining that turning it on before `AUTH` existed would lock the operator out rather than protect them — finally does something. One user, `default`, because there is no ACL and pretending otherwise would be false compatibility; that is still enough to reproduce both `AUTH` forms exactly, including `AUTH default anything` succeeding on a server with **no** password (`nopass`). Passwords compare in constant time via SHA-256 digests. Found and removed a wrong `no-auth` on `PING` that had sat there since Phase 1, and completed the `EXECABORT` reason rule from Phase 7. 89 commands. **70/70 authentication replies identical to reference**; 1207 tests. See [`authentication.md`](authentication.md) |
 
 ## Durability
 
 | #   | Phase                       | Status |
 | --- | --------------------------- | ------ |
-| 12  | RDB snapshots               | ·      |
+| 12  | RDB snapshots               | ✅     | A new `@myredis/persistence` package writing **real RDB v9** — verified the only way a binary format can be, by having Redis 6.0 read it back: 80/80 values survive the round trip. Lists forced the work: `RDB_TYPE_LIST` was removed from 6.0's loader, so a ziplist builder was needed, and it comes out byte-identical to the reference's. CRC-64/Jones checked against a real snapshot's own trailer before anything else was written. `SAVE` blocks (as it must), `BGSAVE` serialises synchronously then writes async — no `fork` in Node, and the pause is measured rather than glossed over: 432ms for 500k keys. Crash-safe temp+fsync+rename. 92 commands; 1260 tests. See [`persistence.md`](persistence.md) |
 | 13  | AOF append-only log         | ·      |
 | 14  | Startup recovery and replay | ·      |
 
@@ -168,6 +168,38 @@ empty container with a documented owner.
 | `RedisList` two-ended API                                                                                     | Phase 10's `BLPOP`/`BRPOP`                       |
 | `scripts/verify-commands.mjs` with named scenario groups                                                      | every phase that adds commands                   |
 | `RedisValue.elementCount` / `payloadBytes` per type                                                           | Phase 15 memory accounting, Phase 23 key browser |
+
+## Groundwork laid in Phase 12
+
+| Prepared in Phase 12                           | Used by                                            |
+| ---------------------------------------------- | -------------------------------------------------- |
+| `@myredis/persistence`, depending only on core | Phase 13's AOF and Phase 14's loader live here too |
+| `RdbByteWriter`, `buildZiplist`, `crc64`       | the Phase 14 loader reads what these write         |
+| `writeSnapshotAtomically` (both forms)         | the AOF rewrite needs the same temp-then-rename    |
+| `reference-redis.mjs --load-rdb`               | Phase 14 will hand files the other way             |
+| `ctx.persistence` as a command-facing seam     | `BGREWRITEAOF`, `DEBUG RELOAD`                     |
+| The change counter on the keyspace hook        | automatic save points, once Phase 13's cron exists |
+
+## Groundwork laid in Phase 11
+
+| Prepared in Phase 11                                        | Used by                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| The auth gate, active, beside the subscriber gate           | Phase 14's loading state and Phase 15's memory ceiling slot in beside it |
+| `secretsMatch` (constant-time comparison)                   | Phase 30's ACL, and anything else comparing a credential                 |
+| `verify-auth.mjs`: reconfiguring the reference mid-run      | Phase 18's `CONFIG SET`, which needs the same trick                      |
+| The "keep the code unless it is `ERR`" rule for `EXECABORT` | Phase 15's OOM rejection of `EXEC`                                       |
+| A test pinning the exempt list to exactly `['AUTH']`        | stops the next speculative flag from going unnoticed                     |
+
+## Groundwork laid in Phase 10
+
+| Prepared in Phase 10                                           | Used by                                                            |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| The `BLOCKED` sentinel and a `null` reply through the executor | `BRPOPLPUSH`, `BLMOVE`, `WAIT`, and Phase 12's scripting           |
+| `client.denyBlocking`                                          | scripting, which must refuse to block with no transaction in sight |
+| `BlockingRegistry`'s ready-key deferral                        | any future command woken by a keyspace change                      |
+| `parseTimeoutMs`                                               | every other blocking command's timeout argument                    |
+| `Database#commitCollectionToken` / `lookupToken`               | anything holding stored-form keys — the scan index already does    |
+| `verify-blocking.mjs`: drain steps plus waits                  | Phase 16's eviction, which is also observed rather than replied to |
 
 ## Groundwork laid in Phase 9
 

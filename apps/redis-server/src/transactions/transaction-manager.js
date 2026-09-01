@@ -192,11 +192,19 @@ export class TransactionManager {
       if (transaction.dirty) throw TransactionError.aborted();
       if (this.#watchesBroken(client)) return SHARED.nilArray;
 
-      const replies = new Array(transaction.queue.length);
-      for (let i = 0; i < transaction.queue.length; i += 1) {
-        replies[i] = this.#runQueued(client, transaction.queue[i]);
+      // Nothing inside a transaction may park the connection: the batch runs to
+      // completion in one turn of the event loop, so there is nobody who could wake it.
+      // `BLPOP` therefore answers nil instead of blocking. Verified.
+      client.denyBlocking = true;
+      try {
+        const replies = new Array(transaction.queue.length);
+        for (let i = 0; i < transaction.queue.length; i += 1) {
+          replies[i] = this.#runQueued(client, transaction.queue[i]);
+        }
+        return encodeArrayOf(replies);
+      } finally {
+        client.denyBlocking = false;
       }
-      return encodeArrayOf(replies);
     } finally {
       // `EXEC` always ends the watch, whether it ran, aborted or was discarded.
       this.unwatch(client);
@@ -222,15 +230,34 @@ export class TransactionManager {
   }
 
   /**
-   * `EXEC` was itself rejected before it could run — today only by arity.
+   * `EXEC` was itself rejected before it could run — by arity, or by the auth gate.
    *
    * The reference reports this as `EXECABORT` carrying the underlying reason, and
    * discards the transaction on the way, rather than answering the plain error a
    * rejected command normally gets. See {@link TransactionError.abortedBecause}.
+   *
+   * **Whether the reason carries its error code depends on where the rejection came
+   * from**, which is not a distinction anyone would invent:
+   *
+   * ```
+   * EXEC extra           →  …because of: wrong number of arguments for 'exec' command
+   * EXEC (unauthenticated) → …because of: NOAUTH Authentication required.
+   * ```
+   *
+   * In the C, the first comes from `rejectCommandFormat`, which builds a bare string,
+   * and the second from `rejectCommand(c, shared.noautherr)`, which passes a whole
+   * pre-rendered error frame that `execCommandAbort` only strips the leading `-` from.
+   * The shared frames are exactly the ones with a code other than `ERR` — `NOAUTH`,
+   * `OOM`, `LOADING` — so "keep the code unless it is `ERR`" reproduces both, and will
+   * reproduce the memory ceiling in Phase 15 without another special case.
    */
   abortForRejectedExec(client, error) {
     this.reset(client);
-    return TransactionError.abortedBecause(error.detail ?? String(error.message));
+    const reason =
+      error.code !== undefined && error.code !== 'ERR'
+        ? error.respMessage
+        : (error.detail ?? String(error.message));
+    return TransactionError.abortedBecause(reason);
   }
 
   /**

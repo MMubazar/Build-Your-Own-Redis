@@ -27,6 +27,10 @@ export const CommandFlag = Object.freeze({
   NO_MULTI: 'no-multi',
   /** Permitted while a connection is in subscriber mode (Phase 9). */
   PUBSUB: 'pubsub',
+  /** Cannot be called from a script, because it may block or is non-deterministic. */
+  NOSCRIPT: 'noscript',
+  /** May park the connection and answer later — `BLPOP`, `BRPOP` (Phase 10). */
+  BLOCKING: 'blocking',
   /** Reply depends on randomness — `SPOP`, `SRANDMEMBER`, `HGETALL`. */
   RANDOM: 'random',
   /** Reply order is unspecified, so scripts must sort it — `SMEMBERS`, `HKEYS`. */
@@ -59,6 +63,7 @@ export const CommandCategory = Object.freeze({
   FAST: '@fast',
   SLOW: '@slow',
   DANGEROUS: '@dangerous',
+  BLOCKING: '@blocking',
   TRANSACTION: '@transaction',
   PUBSUB: '@pubsub',
 });

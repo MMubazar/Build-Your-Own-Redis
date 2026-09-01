@@ -312,7 +312,22 @@ export class Database {
    * @returns {boolean} whether the key was dropped for being empty
    */
   commitCollection(keyBuffer, created, changed = true) {
-    const key = encodeKey(keyBuffer);
+    return this.commitCollectionToken(encodeKey(keyBuffer), created, changed);
+  }
+
+  /**
+   * The same commit, for a caller that already holds the encoded key.
+   *
+   * `BLPOP`'s waiter queue does: it stores keys in their stored form, and going back
+   * through a `Buffer` only to re-encode would be the round trip `lookupToken` exists
+   * to avoid.
+   *
+   * @param {string} key latin1, as stored
+   * @param {boolean} created
+   * @param {boolean} [changed]
+   * @returns {boolean} whether the key was dropped for being empty
+   */
+  commitCollectionToken(key, created, changed = true) {
     const value = this.#engine.get(key);
     if (value === undefined) return false;
 

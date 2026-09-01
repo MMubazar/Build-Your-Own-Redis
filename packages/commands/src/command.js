@@ -19,6 +19,19 @@ import { CommandFlag, isKnownFlag } from './command-flags.js';
  * Instances are frozen and shared across every connection — a command holds no
  * per-request state, so there is exactly one of each for the life of the process.
  */
+/**
+ * What a command returns when it has parked the connection instead of answering.
+ *
+ * A unique symbol rather than `null` or `undefined`, so that a command which simply
+ * forgot to return something is still caught by the executor as a bug instead of
+ * silently leaving its client hanging forever.
+ *
+ * Only the blocking commands produce it, and only `CommandExecutor` consumes it: it
+ * turns into `null` at the executor boundary, which the connection handler reads as
+ * "write nothing".
+ */
+export const BLOCKED = Symbol('myredis.blocked');
+
 export class Command {
   /** @type {Set<string>} Membership test for {@link hasFlag}; `flags` stays an array for `COMMAND`. */
   #flagSet;
