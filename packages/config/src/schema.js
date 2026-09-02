@@ -224,6 +224,14 @@ export const CONFIG_SCHEMA = [
     phase: '13',
   },
   {
+    path: 'persistence.aofFilename',
+    env: 'REDIS_APPENDFILENAME',
+    type: 'string',
+    default: 'appendonly.aof',
+    description: 'Name of the append-only log inside the data directory.',
+    phase: '13',
+  },
+  {
     path: 'persistence.aofFsync',
     env: 'REDIS_AOF_FSYNC',
     type: 'enum',
@@ -231,6 +239,17 @@ export const CONFIG_SCHEMA = [
     values: ['always', 'everysec', 'no'],
     description:
       'fsync policy for the AOF. always = durable but slow, everysec = at most 1s of loss, no = the OS decides.',
+    phase: '13',
+  },
+  {
+    path: 'persistence.savePoints',
+    env: 'REDIS_SAVE',
+    type: 'string',
+    default: '3600 1 300 100 60 10000',
+    // An empty value is a decision, not an omission — see `allowEmpty` in load-config.
+    allowEmpty: true,
+    description:
+      'Automatic snapshot triggers as "seconds changes" pairs, matching Redis\' `save` directive. Empty disables them.',
     phase: '13',
   },
 

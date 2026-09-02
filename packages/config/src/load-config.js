@@ -48,7 +48,16 @@ export function loadConfig(options = {}) {
       continue;
     }
 
-    if (raw === '' && spec.default !== '' && spec.type !== 'secret' && spec.type !== 'enum') {
+    // `allowEmpty` is for settings where empty is a *choice* rather than an omission.
+    // `REDIS_SAVE=` is how Redis' `--save ''` turns automatic snapshots off, and
+    // without this it would silently fall back to the defaults instead.
+    if (
+      raw === '' &&
+      spec.default !== '' &&
+      spec.allowEmpty !== true &&
+      spec.type !== 'secret' &&
+      spec.type !== 'enum'
+    ) {
       setPath(config, spec.path, spec.default);
       continue;
     }
@@ -65,7 +74,7 @@ export function loadConfig(options = {}) {
 
   if (issues.length > 0) throw new ConfigError(issues);
 
-  deriveComputedValues(config);
+  deriveComputedValues(config, issues);
   crossValidate(config, issues);
   if (issues.length > 0) throw new ConfigError(issues);
 
@@ -84,7 +93,7 @@ export function loadConfig(options = {}) {
  * every call site reinvents `config.auth.password !== ''` and one of them gets
  * the empty-string check wrong.
  */
-function deriveComputedValues(config) {
+function deriveComputedValues(config, issues) {
   config.auth.enabled = config.auth.password.length > 0;
 
   config.runtime.isProduction = config.runtime.env === 'production';
@@ -103,6 +112,11 @@ function deriveComputedValues(config) {
   // The expiry budget is a fraction of the interval, exactly as Redis computes it
   // from `hz`. Deriving it means `REDIS_HZ=100` needs no second adjustment, and the
   // two values cannot be configured into contradiction.
+  // `save 3600 1 300 100` means "after 3600s if 1 key changed, or after 300s if 100
+  // did". Parsed once, here, so nothing downstream has to re-split a string — and so a
+  // malformed value fails at boot rather than the first time the cron looks at it.
+  config.persistence.savePointsParsed = parseSavePoints(config.persistence.savePoints, issues);
+
   config.expiration.budgetMs = Math.max(
     1,
     (config.server.cronIntervalMs * config.expiration.cyclePercent) / 100,
@@ -232,4 +246,45 @@ function deepFreeze(value) {
   if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
   for (const key of Object.keys(value)) deepFreeze(value[key]);
   return Object.freeze(value);
+}
+
+/**
+ * Parses Redis' `save` directive: pairs of "seconds changes".
+ *
+ * An empty string disables automatic snapshots entirely, which is what
+ * `--save ''` means on the command line and what the reference server used for every
+ * differential run in this project.
+ *
+ * @param {string} text
+ * @returns {Array<{ seconds: number, changes: number }>}
+ */
+function parseSavePoints(text, issues) {
+  const parts = text
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+  if (parts.length === 0) return [];
+
+  if (parts.length % 2 !== 0) {
+    issues.push({
+      key: 'REDIS_SAVE',
+      message: `needs pairs of "seconds changes"; got ${parts.length} value(s): ${text}`,
+    });
+    return [];
+  }
+
+  const points = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const seconds = Number(parts[i]);
+    const changes = Number(parts[i + 1]);
+    if (!Number.isInteger(seconds) || seconds <= 0 || !Number.isInteger(changes) || changes <= 0) {
+      issues.push({
+        key: 'REDIS_SAVE',
+        message: `expects positive integers; got "${parts[i]} ${parts[i + 1]}"`,
+      });
+      return [];
+    }
+    points.push({ seconds, changes });
+  }
+  return points;
 }

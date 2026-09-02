@@ -10,3 +10,4 @@ export {
   writeSnapshotAtomicallySync,
   snapshotPath,
 } from './snapshot-file.js';
+export { AofBuffer, encodeCommand } from './aof/aof-buffer.js';
