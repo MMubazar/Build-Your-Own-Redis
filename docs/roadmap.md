@@ -4,7 +4,7 @@
 functionality verified, documentation updated. Nothing is marked done until its tests run
 green.
 
-**Current position: Phase 12 complete.**
+**Current position: Phase 12 complete. Phase 13 started, not finished.**
 
 ---
 
@@ -14,6 +14,7 @@ green.
 | ---- | ---------------------- |
 | ✅   | implemented and tested |
 | ▶    | next                   |
+| ◐    | started, not finished  |
 | ·    | not started            |
 
 ---
@@ -49,7 +50,7 @@ green.
 | #   | Phase                       | Status |
 | --- | --------------------------- | ------ |
 | 12  | RDB snapshots               | ✅     | A new `@myredis/persistence` package writing **real RDB v9** — verified the only way a binary format can be, by having Redis 6.0 read it back: 80/80 values survive the round trip. Lists forced the work: `RDB_TYPE_LIST` was removed from 6.0's loader, so a ziplist builder was needed, and it comes out byte-identical to the reference's. CRC-64/Jones checked against a real snapshot's own trailer before anything else was written. `SAVE` blocks (as it must), `BGSAVE` serialises synchronously then writes async — no `fork` in Node, and the pause is measured rather than glossed over: 432ms for 500k keys. Crash-safe temp+fsync+rename. 92 commands; 1260 tests. See [`persistence.md`](persistence.md) |
-| 13  | AOF append-only log         | ·      |
+| 13  | AOF append-only log         | ◐      | **In progress.** The research is done and written down in the table below; the config and the pure encoder are in the tree and tested. The file writer, the fsync cron, `BGREWRITEAOF` and the propagation plumbing are not.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 14  | Startup recovery and replay | ·      |
 
 ## Resource management
@@ -168,6 +169,60 @@ empty container with a documented owner.
 | `RedisList` two-ended API                                                                                     | Phase 10's `BLPOP`/`BRPOP`                       |
 | `scripts/verify-commands.mjs` with named scenario groups                                                      | every phase that adds commands                   |
 | `RedisValue.elementCount` / `payloadBytes` per type                                                           | Phase 15 memory accounting, Phase 23 key browser |
+
+## Where Phase 13 stopped
+
+The hard part of an AOF is not writing bytes, it is knowing _which_ bytes. That research
+is finished and recorded here so it does not have to be redone.
+
+An AOF records **the effects commands had, expressed so that replaying them rebuilds the
+same state** — not the commands a client sent. Everything below was read off a live
+6.0.16 server.
+
+| Sent                                                                    | Logged as                            | Why                                   |
+| ----------------------------------------------------------------------- | ------------------------------------ | ------------------------------------- |
+| `SET k v EX 100`                                                        | `SET k v` + `PEXPIREAT k <abs>`      | relative time cannot survive a replay |
+| `SETEX k 100 v`                                                         | the same pair                        |                                       |
+| `EXPIRE k 200`, `PEXPIRE`, `EXPIREAT`                                   | `PEXPIREAT k <abs>`                  |                                       |
+| `INCRBYFLOAT f 1.5`                                                     | `SET f 3.5 KEEPTTL`                  | the result, not the operation         |
+| `HINCRBYFLOAT h f 2.5`                                                  | `HSET h f 3.5`                       |                                       |
+| `SPOP s`                                                                | `SREM s <the member popped>`         | non-deterministic becomes concrete    |
+| `SPOP s 2`                                                              | `MULTI ; SREM s d ; SREM s c ; EXEC` |                                       |
+| `SPOP s 5` on a 2-member set                                            | `DEL s`                              | the whole key goes                    |
+| a key expiring                                                          | `DEL k`                              |                                       |
+| `SETNX` answering 0, `SADD` of a present member, `DEL` of a missing key | **nothing**                          | no change, no bytes                   |
+| everything else that changed something                                  | verbatim                             |                                       |
+
+Two structural rules, and they are **not** the same rule:
+
+- a client's own `MULTI`…`EXEC` is wrapped **always**, even around a single changing
+  command;
+- one command with several effects is wrapped only when there is **more than one**, so
+  `SPOP k 1` is a bare `SREM`.
+
+`SET k v EX` produces two commands and is **not** wrapped, because that pair is a
+translation applied by the AOF layer rather than an `alsoPropagate`.
+
+`SELECT n` is inserted whenever the database changes, outside any wrapper. With
+`aof-use-rdb-preamble yes` — the 6.0 default — the file **begins with an RDB snapshot**
+and appends RESP after it, which means `BGREWRITEAOF` can reuse Phase 12's serialiser
+with the `aof-preamble` aux field set to 1.
+
+### Already in the tree
+
+|                                                     |                                                                                                                                                                  |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/persistence/src/aof/aof-buffer.js`        | the pure encoder: `SELECT` injection, both wrapping rules, lazy wrap. Matches the reference on every case above that it covers                                   |
+| `persistence.aofFilename`, `persistence.savePoints` | config, with `REDIS_SAVE=` disabling automatic snapshots — which needed `allowEmpty` in the loader, because an empty string had been falling back to the default |
+
+### Still to do
+
+1. The app-level writer: file handle, and the `always` / `everysec` / `no` fsync policies.
+2. A persistence cron — the `everysec` fsync **and** the automatic save points Phase 12
+   deferred to here, so one timer serves both.
+3. `BGREWRITEAOF`.
+4. Propagation plumbing in the executor, plus the four command rewrites in the table.
+5. `INFO`'s `aof_*` fields, tests, a differential harness, and `docs/persistence.md`.
 
 ## Groundwork laid in Phase 12
 
